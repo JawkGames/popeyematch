@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Popeye Match</title>
+  <meta name="claude:search" content="Popeye Match is a portrait match-3 puzzle game with sailor-themed tiles such as anchors, ship wheels, shells, life rings, starfish and fish. Swipe tiles to match three or more, make wave, keg and super spinach tiles, and clear seaweed, crates and chains across 60 levels on a sea map. Bright cartoon harbor art with Popeye cheering beside the board." />
+  <link rel="icon" href="assets/icon.png" />
+  <style>
+    @font-face {
+      font-family: Lilita;
+      src: url(assets/lilita-one-latin-400-normal.woff2);
+    }
+    @font-face {
+      font-family: Lilita;
+      src: url(assets/lilita-one-latin-ext-400-normal.woff2);
+      unicode-range: U+0100-024F;
+    }
+    :root {
+      --ar: 0.5625;
+    }
+    * {
+      box-sizing: border-box;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #0a2a48 url(assets/cover.webp) center/cover fixed;
+    }
+    body:before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: #04101cbb;
+      backdrop-filter: blur(14px);
+    }
+    canvas,
+    #load {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(100vw, calc(100vh * var(--ar))) !important;
+      height: min(100vh, calc(100vw / var(--ar))) !important;
+    }
+    body.native-app canvas,
+    body.native-app #load {
+      width: 100vw !important;
+      height: 100vh !important;
+    }
+    #load {
+      z-index: 2;
+      background: #0a2a48;
+    }
+    #load div {
+      position: absolute;
+      inset: 0;
+      background: url(assets/cover.webp) center/cover;
+      filter: grayscale(1);
+    }
+    #load #color {
+      filter: none;
+      transition: clip-path 200ms linear;
+      clip-path: inset(0 100% 0 0);
+    }
+  </style>
+  <body>
+    <script>
+      if (window.Capacitor?.isNativePlatform?.()) document.body.classList.add('native-app');
+      var a = innerHeight / innerWidth;
+      document.documentElement.style.setProperty('--ar', a > 1 ? 720 / Math.min(1600, Math.max(1280, 720 * a)) : 720 / 1280);
+    </script>
+    <section id="load" aria-label="Popeye Match">
+      <div></div>
+      <div id="color"></div>
+    </section>
+    <script src="lib/phaser.min.js"></script>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
