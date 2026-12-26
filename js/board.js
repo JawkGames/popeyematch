@@ -518,19 +518,43 @@ export class Board {
     }
     phases.push({ t: 'shuffle', tiles: idx.map((ci) => ({ id: this.cells[ci].t.id, color: this.cells[ci].t.color })) });
   }
-  // Yumruk güçlendirmesi: tek hücreye vur (hamle harcamaz)
-  punch(r, c) {
+  // Güçlendirmeler (hamle harcamaz): punch tek hücre, row / col satır / sütun, bomb 2 adım elmas, color o renkteki tüm taşlar
+  power(type, r, c) {
     const x = this.at(r, c);
-    if (!x || !x.on || (!x.t && !x.crate)) return null;
+    if (!x || !x.on) return null;
+    if (type === 'punch' && !x.t && !x.crate) return null;
+    if (type === 'color' && !(x.t && x.t.color >= 0)) return null;
     const phases = [];
     const st = this.state(phases);
     const ph = st.open();
-    ph.fx.push({ type: 'punch', at: [r, c] });
-    this.hit(st, this.idx(r, c), 'punch');
+    const i = this.idx(r, c);
+    if (type === 'punch') {
+      ph.fx.push({ type: 'punch', at: [r, c] });
+      this.hit(st, i, 'punch');
+    } else if (type === 'row') {
+      ph.fx.push({ type: 'row', at: [r, c] });
+      for (let k = 0; k < this.C; k++) this.hit(st, this.idx(r, k), 'blast');
+    } else if (type === 'col') {
+      ph.fx.push({ type: 'col', at: [r, c] });
+      for (let k = 0; k < this.R; k++) this.hit(st, this.idx(k, c), 'blast');
+    } else if (type === 'bomb') {
+      ph.fx.push({ type: 'boom', at: [r, c], rad: 2 });
+      for (const j of this.diamond(r, c, 2)) this.hit(st, j, 'blast');
+    } else if (type === 'color') {
+      const color = x.t.color,
+        targets = [];
+      this.cells.forEach((q, j) => q.on && q.t && q.t.kind === K.N && q.t.color === color && targets.push(j));
+      if (!targets.includes(i)) targets.push(i);
+      ph.fx.push({ type: 'spin', at: [r, c], color, targets: targets.map((j) => this.rc(j)) });
+      for (const j of targets) this.hit(st, j, 'spin');
+    } else return null;
     st.close();
     this.resolve(st);
     this.afterMove(phases);
     return phases;
+  }
+  punch(r, c) {
+    return this.power('punch', r, c);
   }
   // Bölüm bitti, hamle arttı: her hamle bir dalga taşına döner ve patlar (Ispanak Finali)
   finale() {

@@ -44,6 +44,7 @@ const buttons = [];
 let stars = safeJSON(read('stars', '[]'), []);
 let unlocked = +read('unlocked', 1);
 let tips = safeJSON(read('tips', '{}'), {});
+let inv = safeJSON(read('inv', '{}'), {}); // güç envanteri (günlük hediye, bonus)
 function safeJSON(s, f) {
   try {
     return JSON.parse(s) ?? f;
@@ -55,6 +56,7 @@ function saveProgress() {
   save('stars', JSON.stringify(stars));
   save('unlocked', unlocked);
   save('tips', JSON.stringify(tips));
+  save('inv', JSON.stringify(inv));
 }
 function change(m, p = null) {
   mode = m;
@@ -68,8 +70,9 @@ function banUpdate() {
   const ch = canvas && canvas.clientHeight;
   BAN = ads.banner.dp && ch ? round((ads.banner.dp * H) / ch) : 0;
 }
-function bannerCheck(n) {
-  if (n >= C.bannerLevel && read('banner', '0') !== '1') save('banner', '1');
+// 3. bölüm bitince açılır, sonra hep açık kalır
+function bannerCheck() {
+  if (unlocked > C.bannerAfter && read('banner', '0') !== '1') save('banner', '1');
   if (read('banner', '0') === '1') ads.showBanner();
 }
 function openPopup(p) {
@@ -101,9 +104,13 @@ function startLevel(n) {
     drag: null,
     idle: 0,
     hint: null,
-    punch: false,
-    punchUsed: false,
-    extraUsed: false,
+    arm: null, // seçili güç: tahtada bir taşa dokunulunca uygulanır
+    used: {}, // bu denemede kullanılan güçler (BOOST.max sınırı)
+    drawer: 0, // yan güç paneli açılma oranı
+    drawerOpen: false,
+    extra: 0, // izlenen +5 hamle reklamı sayısı
+    bonusUsed: false,
+    bonusGot: null,
     ended: false,
     finaleDone: false,
     mood: 'happy',
@@ -114,7 +121,7 @@ function startLevel(n) {
   b.cells.forEach((x, i) => {
     if (x.t) addVis(g, x.t, i, b.rc(i)[0]);
   });
-  bannerCheck(n);
+  bannerCheck();
   banUpdate();
   layout(g);
   G = g;
@@ -198,11 +205,12 @@ function trySwap(a, b) {
   audio.play('swap', 0.7);
   g.queue.push({ t: 'swapvis', a, b }, ...phases);
 }
-function doPunch(r, c) {
+function doPower(r, c) {
   const g = G;
-  const phases = g.b.punch(r, c);
+  const phases = g.b.power(g.arm, r, c);
   if (!phases) return;
-  g.punch = false;
+  g.arm = null;
+  setMood(g, 'wink', 1.4);
   g.word = 0;
   g.hint = null;
   g.idle = 0;
@@ -450,6 +458,7 @@ function win(g) {
   stars[g.n - 1] = max(stars[g.n - 1] || 0, st);
   unlocked = max(unlocked, min(COUNT, g.n + 1));
   saveProgress();
+  bannerCheck();
   setMood(g, 'wink', 99);
   audio.play('win');
   audio.play('popper');
@@ -464,30 +473,121 @@ function lose(g) {
   audio.play('lose');
   setTimeout(() => G === g && openPopup('lose'), 500);
 }
+// hamle bitince: reklam izle, +5 hamle (deneme başına C.extraMax kez)
 async function extraMoves() {
   const g = G;
+  if (g.extra >= C.extraMax) return;
   const ok = await ads.showRewardedInterstitial();
   if (!ok) {
     error = clock + 2;
     return;
   }
-  g.extraUsed = true;
-  g.b.moves += 5;
+  g.extra++;
+  g.b.moves += C.extraMoves;
   g.ended = false;
   setMood(g, 'happy', 0);
   popup = null;
+  label('+' + C.extraMoves + ' ' + t.moves, '#9dff7a', 56, H * 0.45);
 }
-async function getPunch() {
+// ---------- güçlendirmeler (yan panel; envanterde varsa bedava, yoksa ödüllü reklamla) ----------
+// cell: tahtada bir taşa dokunarak uygulanır (board.power türü = id); max: deneme başına kullanım sınırı
+const BOOST = [
+  { id: 'punch', key: 'punch', icon: 'burst', cell: true, max: 2 },
+  { id: 'row', key: 'bRow', icon: 'wave', cell: true, max: 2 },
+  { id: 'col', key: 'bCol', icon: 'wave', rot: PI / 2, cell: true, max: 2 },
+  { id: 'bomb', key: 'bBomb', icon: 'keg', cell: true, max: 2 },
+  { id: 'color', key: 'bColor', icon: 'can', cell: true, max: 1 },
+  { id: 'shuffle', key: 'bShuffle', icon: 'helm', max: 2 },
+  { id: 'moves', key: 'bMoves', text: '+3', max: 1 },
+];
+const boostOf = (id) => BOOST.find((q) => q.id === id);
+const boostLeft = (g, q) => q.max - (g.used[q.id] || 0);
+const randBoost = () => BOOST[floor(Math.random() * (BOOST.length - 1))].id; // +3 hamle hediye edilmez
+function boostIcon(q, x, y, s) {
+  if (q.icon) v.sprite(q.icon, x, y, s, q.rot || 0);
+  else v.text(q.text, x, y, s * 0.62, '#ffe14a');
+}
+function giveBoost(id, n = 1) {
+  inv[id] = (inv[id] || 0) + n;
+  saveProgress();
+}
+async function useBoost(q) {
   const g = G;
-  if (busy(g) || g.punchUsed) return;
+  if (!g || busy(g) || g.arm || boostLeft(g, q) <= 0) return;
+  if ((inv[q.id] || 0) > 0) {
+    inv[q.id]--;
+    saveProgress();
+  } else {
+    const ok = await (q.id === 'moves' ? ads.showRewardedInterstitial() : ads.showRewarded());
+    if (!ok) {
+      error = clock + 2;
+      return;
+    }
+  }
+  if (G !== g) return giveBoost(q.id);
+  g.used[q.id] = (g.used[q.id] || 0) + 1;
+  g.drawerOpen = false;
+  g.hint = null;
+  g.idle = 0;
+  audio.play('make');
+  if (q.cell) {
+    g.arm = q.id;
+    return;
+  }
+  if (q.id === 'moves') {
+    g.b.moves += C.boostMoves;
+    label('+' + C.boostMoves + ' ' + t.moves, '#9dff7a', 56, H * 0.45);
+  } else if (q.id === 'shuffle') {
+    const phases = [];
+    g.b.shuffle(phases);
+    g.queue.push(...phases);
+  }
+  setMood(g, 'wink', 1.4);
+}
+// seçili güçten vazgeç: envantere geri döner
+function cancelArm() {
+  const g = G;
+  if (!g || !g.arm) return;
+  g.used[g.arm]--;
+  giveBoost(g.arm);
+  g.arm = null;
+}
+// kazanınca: reklam izle, rastgele bir güç kazan
+async function winBonus() {
+  const g = G;
+  if (!g || g.bonusUsed) return;
   const ok = await ads.showRewarded();
   if (!ok) {
     error = clock + 2;
     return;
   }
-  g.punchUsed = true;
-  g.punch = true;
-  audio.play('make');
+  g.bonusUsed = true;
+  g.bonusGot = randBoost();
+  giveBoost(g.bonusGot);
+  audio.play('star');
+}
+// günlük hediye (haritada): 1 güç, reklamla 2
+const today = () => new Date().toDateString();
+const giftReady = () => read('gift', '') !== today();
+let giftId = 'punch';
+function openGift() {
+  giftId = randBoost();
+  openPopup('gift');
+}
+function takeGift(n) {
+  giveBoost(giftId, n);
+  save('gift', today());
+  popup = null;
+  audio.play('star');
+  label('+' + n + ' ' + t[boostOf(giftId).key], '#ffe14a', 40, H * 0.5);
+}
+async function giftDouble() {
+  const ok = await ads.showRewarded();
+  if (!ok) {
+    error = clock + 2;
+    return;
+  }
+  takeGift(2);
 }
 // sonuç ekranından çıkarken geçiş reklamı (bekleme süresine uyar, ilk bölümlerde yok)
 async function leave(fn) {
@@ -539,8 +639,8 @@ function bind() {
       g.sel = null;
       return;
     }
-    if (g.punch) {
-      doPunch(cell[0], cell[1]);
+    if (g.arm) {
+      doPower(cell[0], cell[1]);
       return;
     }
     g.drag = { cell, x, y, moved: false, id: e.pointerId };
@@ -618,6 +718,18 @@ function back() {
   if (mode === 'menu') return false;
   if (mode === 'map') {
     change('menu');
+    return true;
+  }
+  if (popup === 'gift') {
+    popup = null;
+    return true;
+  }
+  if (!popup && G && G.drawerOpen) {
+    G.drawerOpen = false;
+    return true;
+  }
+  if (!popup && G && G.arm) {
+    cancelArm();
     return true;
   }
   if (popup === 'pause') popup = null;
@@ -700,9 +812,6 @@ function modal(w, h, y = H / 2) {
   v.box(W / 2, y - h / 2 + 34, w - 30, 48, '#ffffff12', '', 22);
   return () => c.restore();
 }
-function adTag(native) {
-  return native && !web ? '▶ ' : '';
-}
 // hedef simgesi
 function goalIcon(g, goal, x, y, s) {
   const c = v.c;
@@ -772,7 +881,7 @@ function drawBoard(g) {
     const [r, cc] = g.sel;
     v.box(cx(g, cc), cy(g, r), TS - 4, TS - 4, 'rgba(255,240,150,0.35)', '#fff3a0', 12, 3 + sin(clock * 8));
   }
-  if (g.punch) {
+  if (g.arm) {
     v.box(W / 2, g.by + R * TS / 2, Cn * TS + 6, R * TS + 6, 'rgba(255,220,120,0.08)', `rgba(255,220,120,${0.5 + 0.4 * sin(clock * 6)})`, 10, 5);
   }
   // taşlar (tahtanın üstünden düşenler görünmesin)
@@ -837,20 +946,61 @@ function drawBoard(g) {
     }
   }
 }
+// reklam işareti: ödüllü reklam isteyen her düğmede (tarayıcıda da) görünür
+function adBadge(x, y, s = 1) {
+  const w = 104 * s,
+    h = 34 * s;
+  v.box(x, y, w, h, '#e8322a', '#ffffff', 10 * s, 2);
+  v.text('▶ ' + t.ad, x, y + 1, 18 * s, '#ffffff', w - 8);
+}
 function bottomBar(g) {
   const y = H - 78 - BAN;
-  // Popeye Yumruğu (ödüllü reklam, bölüm başına 1)
-  if (!g.punchUsed || g.punch) {
-    const pulse = g.punch ? 1 + sin(clock * 8) * 0.06 : 1;
-    button(W - 110, y, 190 * pulse, 84 * pulse, '', g.punch ? () => (g.punch = false) : getPunch, g.punch ? 'gold' : 'green');
-    v.sprite('wink', W - 166, y - 4, 66);
-    v.text(adTag(true) + t.punch, W - 82, y, 20, '#fffcef', 120);
-  }
-  if (g.punch) {
-    v.box(W / 2 - 80, y, 400, 60, '#0b1f36e6', '#ffd68a', 20);
-    v.text(t.punchHint, W / 2 - 80, y, 24, '#fff3a0', 380);
+  if (g.arm) {
+    // seçili güç: tahtadan bir taş seç ya da vazgeç
+    v.box(W / 2 - 50, y, 500, 72, '#0b1f36e6', '#ffd68a', 22);
+    boostIcon(boostOf(g.arm), W / 2 - 262, y, 58);
+    v.text(t.tapTile, W / 2 - 40, y, 28, '#fff3a0', 380);
+    button(W - 64, y, 84, 72, '×', cancelArm, 'red', 40);
+  } else if (!g.ended) {
+    // güç paneli düğmesi: son hamlelerde daha hızlı nabız atar
+    const k = 1 + sin(clock * (g.b.moves <= 5 ? 9 : 4)) * 0.05;
+    button(W - 134, y, 228 * k, 90 * k, '', () => (g.drawerOpen = !g.drawerOpen), 'gold');
+    v.sprite('can', W - 214, y - 2, 64);
+    v.text(t.powers, W - 116, y - 14, 26, '#fffcef', 130);
+    adBadge(W - 116, y + 22, 0.85);
   }
   if (error > clock) v.text(t.error, W / 2, H - 150 - BAN, 30, '#ff9684');
+}
+// sağdan kayan güç paneli
+function drawer(g) {
+  const want = g.drawerOpen && !popup && !g.ended ? 1 : 0;
+  g.drawer += (want - g.drawer) * min(1, v.dt * 12);
+  if (g.drawer < 0.01) return;
+  const e = g.drawer,
+    pw = 340,
+    ih = 88,
+    ph = 84 + BOOST.length * ih + 14;
+  const top = TOP - 40,
+    bot = H - BOTTOM - BAN + 30;
+  const y0 = max(top, (top + bot - ph) / 2);
+  const px = W - pw / 2 + 14 + (1 - e) * (pw + 30);
+  v.box(W / 2, H / 2, W, H, `rgba(5,16,28,${(0.55 * e).toFixed(3)})`, '', 0);
+  buttons.push({ x: W / 2, y: H / 2, w: W, h: H, fn: () => (g.drawerOpen = false) }); // dışına dokununca kapanır
+  v.box(px, y0 + ph / 2 + 6, pw + 6, ph + 6, '#05101c', '', 30);
+  v.box(px, y0 + ph / 2, pw, ph, '#16324f', '#ffdb8a', 28, 4);
+  v.text(t.powers, px - 24, y0 + 42, 34, '#ffe170', pw - 110);
+  button(px + pw / 2 - 44, y0 + 42, 52, 48, '×', () => (g.drawerOpen = false), 'red', 30);
+  BOOST.forEach((q, i) => {
+    const y = y0 + 84 + i * ih + ih / 2,
+      have = inv[q.id] || 0,
+      off = boostLeft(g, q) <= 0;
+    button(px, y, pw - 28, ih - 12, '', () => useBoost(q), off ? 'dark' : have ? 'green' : 'blue');
+    boostIcon(q, px - pw / 2 + 56, y, 60);
+    v.text(t[q.key], px - 6, y, 23, off ? '#8a96a3' : '#fffcef', 150);
+    if (off) v.text('✔', px + pw / 2 - 58, y, 32, '#8dff7a');
+    else if (have) v.text('×' + have, px + pw / 2 - 58, y, 32, '#ffe14a');
+    else adBadge(px + pw / 2 - 66, y, 0.82);
+  });
 }
 function drawPlay(g) {
   const c = v.c;
@@ -885,7 +1035,7 @@ function introPanel(g) {
   done();
 }
 function winPanel(g) {
-  const done = modal(600, 620);
+  const done = modal(600, 680);
   v.text(t.complete, W / 2, H / 2 - 260, 48, '#ffe170', 560);
   const st = g.result.stars;
   for (let i = 0; i < 3; i++) {
@@ -906,9 +1056,19 @@ function winPanel(g) {
   v.text(t.score, W / 2, H / 2 - 18, 28, '#cfe9ff');
   v.text(String(g.result.score), W / 2, H / 2 + 30, 54, 'white');
   v.sprite('celebrate', W / 2 + 190, H / 2 + 120, 170);
-  if (g.n < COUNT) button(W / 2 - 60, H / 2 + 150, 340, 88, t.next, () => leave(() => startLevel(g.n + 1)), 'green', 40);
-  else v.text(t.soon, W / 2 - 60, H / 2 + 150, 28, '#ffe778', 380);
-  button(W / 2 - 60, H / 2 + 248, 260, 66, t.map, () => leave(toMap), 'blue', 30);
+  // reklam izle: bonus güç
+  if (g.bonusGot) {
+    boostIcon(boostOf(g.bonusGot), W / 2 - 200, H / 2 + 96, 56);
+    v.text('+1 ' + t[boostOf(g.bonusGot).key], W / 2 - 50, H / 2 + 96, 28, '#ffe14a', 260);
+  } else {
+    button(W / 2 - 60, H / 2 + 96, 360, 64, '', winBonus, 'gold');
+    v.text('🎁 ' + t.bonus, W / 2 - 110, H / 2 + 95, 24, '#fffcef', 230);
+    adBadge(W / 2 + 64, H / 2 + 96, 0.85);
+  }
+  if (error > clock) v.text(t.error, W / 2, H / 2 + 140, 26, '#ff9684');
+  if (g.n < COUNT) button(W / 2 - 60, H / 2 + 190, 340, 84, t.next, () => leave(() => startLevel(g.n + 1)), 'green', 40);
+  else v.text(t.soon, W / 2 - 60, H / 2 + 190, 28, '#ffe778', 380);
+  button(W / 2 - 60, H / 2 + 280, 260, 62, t.map, () => leave(toMap), 'blue', 30);
   done();
 }
 function losePanel(g) {
@@ -923,9 +1083,12 @@ function losePanel(g) {
     v.text(left > 0 ? String(left) : '✔', x, H / 2 + 22, 30, left > 0 ? 'white' : '#8dff7a');
   });
   let y = H / 2 + 110;
-  if (!g.extraUsed) {
-    button(W / 2, y, 440, 86, adTag(true) + t.extra, extraMoves, 'gold', 36);
-    y += 100;
+  if (g.extra < C.extraMax) {
+    const k = 1 + sin(clock * 5) * 0.04;
+    button(W / 2, y, 470 * k, 96 * k, '', extraMoves, 'gold');
+    v.text(t.extra, W / 2 - 60, y - 1, 40, '#fffcef', 280);
+    adBadge(W / 2 + 150, y, 1.05);
+    y += 112;
   }
   button(W / 2, y, 360, 76, t.retry, () => leave(() => startLevel(g.n)), 'green', 34);
   button(W / 2, y + 88, 260, 60, t.map, () => leave(toMap), 'blue', 28);
@@ -954,6 +1117,21 @@ function langPanel() {
       popup = mode === 'play' ? 'pause' : null;
     }, l === lang ? 'green' : 'blue', 26);
   });
+  done();
+}
+function giftPanel() {
+  const done = modal(560, 580);
+  const q = boostOf(giftId);
+  v.text('🎁 ' + t.gift, W / 2, H / 2 - 236, 44, '#ffe170', 500);
+  v.glow(W / 2, H / 2 - 90, 130, 'rgba(255,230,140,0.45)');
+  boostIcon(q, W / 2, H / 2 - 90 + sin(clock * 3) * 6, 150);
+  v.text(t[q.key], W / 2, H / 2 + 26, 34, 'white', 480);
+  const k = 1 + sin(clock * 5) * 0.04;
+  button(W / 2, H / 2 + 120, 400 * k, 88 * k, '', giftDouble, 'gold');
+  v.text('×2', W / 2 - 80, H / 2 + 118, 46, '#fffcef');
+  adBadge(W / 2 + 80, H / 2 + 120, 1);
+  button(W / 2, H / 2 + 226, 300, 70, t.take, () => takeGift(1), 'green', 32);
+  if (error > clock) v.text(t.error, W / 2, H / 2 + 172, 26, '#ff9684');
   done();
 }
 // ---------- menü ----------
@@ -1149,6 +1327,14 @@ function drawMap() {
   const total = stars.reduce((a, b) => a + (b || 0), 0);
   v.text('★ ' + total + ' / ' + COUNT * 3, W / 2 - 30, 37, 32, '#ffe14a');
   toolbar(36);
+  // günlük hediye (günde bir kez)
+  if (giftReady() && !popup) {
+    const k = 1 + sin(clock * 5) * 0.06,
+      y = H - 110 - BAN;
+    v.glow(W - 86, y, 70, 'rgba(255,220,120,0.4)');
+    button(W - 86, y, 116 * k, 108 * k, '🎁', openGift, 'gold', 58);
+    v.text(t.gift, W - 86, y + 74, 22, '#fff3c4', 160);
+  }
 }
 // ---------- döngü ----------
 function tick(ms) {
@@ -1182,6 +1368,7 @@ function tick(ms) {
     v.effects(dt);
     hud(g);
     bottomBar(g);
+    drawer(g);
     if (popup) buttons.length = 0;
     if (popup === 'intro') introPanel(g);
     else if (popup === 'win') winPanel(g);
@@ -1194,6 +1381,9 @@ function tick(ms) {
     if (popup === 'lang') {
       buttons.length = 0;
       langPanel();
+    } else if (popup === 'gift') {
+      buttons.length = 0;
+      giftPanel();
     }
   } else {
     menu();
@@ -1229,7 +1419,7 @@ class Harbor extends Phaser.Scene {
     this.game.events.on('postrender', () => tick(this.game.loop.delta));
     bind();
     ads.init(audio);
-    if (read('banner', '0') === '1') ads.showBanner();
+    bannerCheck();
     setTimeout(() => document.getElementById('load')?.remove(), 250);
   }
 }

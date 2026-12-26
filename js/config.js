@@ -11,11 +11,14 @@ export const AD_CONFIG = {
   afterRewardQuiet: 45,
 };
 export const C = {
-  surum: '0.03',
+  surum: '0.04',
   fps: 60,
   width: 720,
   minHeight: 1280,
   maxHeight: 1600,
   freeAdLevels: 3, // ilk bölümlerde geçiş reklamı yok
-  bannerLevel: 5, // alt banner bu bölümde açılır, sonra hep açık kalır
+  bannerAfter: 3, // alt banner bu bölüm bitince açılır, sonra hep açık kalır
+  extraMoves: 5, // hamle bitince reklamla eklenen hamle
+  extraMax: 2, // deneme başına +5 hamle reklamı sayısı
+  boostMoves: 3, // güç panelindeki +3 hamle
 };

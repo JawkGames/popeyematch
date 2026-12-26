@@ -1,4 +1,4 @@
-# Popeye Match — notlar (v0.03)
+# Popeye Match — notlar (v0.04)
 
 ## v0.03 görseller
 - 16 saydam nesne/efekt ve 6 tutarlı Popeye pozu; tüm taşlar, engeller, özel taşlar, hedef simgeleri, eşleşme parlaması, kapak ve ikon güncellendi.
@@ -27,11 +27,26 @@
 | --- | --- | --- |
 | Uygulama | ca-app-pub-7983529419004158~3554990094 | Android manifest (scripts/hazirla.js) |
 | Geçiş (matchgecis) | ca-app-pub-7983529419004158/9816311960 | Kazan / kaybet penceresinden çıkarken (Sonraki, Tekrar, Harita), 4. bölümden itibaren, en az 90 sn arayla, ödülden sonra 45 sn yok. Oyun ortasında asla. |
-| Ödüllü (matchodullu, 1 Punch) | ca-app-pub-7983529419004158/9633634089 | "Popeye Yumruğu": bölüm başına 1, dokunulan taşı / sandığı kırar, hamle harcamaz. |
-| Ödüllü geçiş (matchodullugecis, 5 Moves) | ca-app-pub-7983529419004158/3363418400 | Hamle bitince "+5 hamle", bölüm denemesi başına 1. |
-| Banner (matchbanner) | ca-app-pub-7983529419004158/7696193895 | Alt, uyarlamalı (ADAPTIVE_BANNER, BOTTOM_CENTER). 5. bölüm (`C.bannerLevel`) ilk açılınca açılır, kayıt `banner`=1, sonra her ekranda hep açık kalır. Yüksekliği (`ads.banner.dp`) `main.js` `BAN` ile ayrılır: oyun alanı, alt düğmeler, harita ve menü yazısı banner'ın üstünde kalır. Tarayıcıda yalnız "AdMob banner" yer tutucu şerit. |
+| Ödüllü (matchodullu) | ca-app-pub-7983529419004158/9633634089 | Güç paneli güçleri (envanter boşsa), kazanınca "Bonus güç", günlük hediyede ×2. |
+| Ödüllü geçiş (matchodullugecis) | ca-app-pub-7983529419004158/3363418400 | Hamle bitince "+5 hamle" (deneme başına `C.extraMax` = 2), güç panelindeki "+3 hamle". |
+| Banner (matchbanner) | ca-app-pub-7983529419004158/7696193895 | Alt, uyarlamalı (ADAPTIVE_BANNER, BOTTOM_CENTER). 3. bölüm bitince (`C.bannerAfter`, `unlocked > 3`) açılır, kayıt `banner`=1, sonra her ekranda hep açık kalır. Yüksekliği (`ads.banner.dp`) `main.js` `BAN` ile ayrılır: oyun alanı, alt düğmeler, harita ve menü yazısı banner'ın üstünde kalır. Tarayıcıda yalnız "AdMob banner" yer tutucu şerit. |
 - AdMob ana yayıncı hesabı (pub-7983529419004158), Android uygulaması "Popeye Match", mağazaya bağlı değil (Play kaydından sonra bağlanacak).
 - maxAdContentRating Teen (13+), isTestMode false. Tarayıcıda reklam yok, ödül hemen verilir.
 
+## Güçler (v0.04, main.js `BOOST` tablosu, board.js `power()`)
+- Oyunda sağ alttaki "Güçler" düğmesi sağdan kayan paneli açar. Her güç: envanterde varsa bedava (×N), yoksa kırmızı "▶ Reklam" işaretli, ödüllü reklamla. Hamle harcamaz.
+| Güç | Sınır / deneme | Etki |
+| --- | --- | --- |
+| Popeye Yumruğu (punch) | 2 | dokunulan taş / sandık / zincir |
+| Satır Patlat (row) | 2 | dokunulan satır |
+| Sütun Patlat (col) | 2 | dokunulan sütun |
+| Fıçı Bombası (bomb) | 2 | 2 adım elmas patlama |
+| Ispanak Rengi (color) | 1 | dokunulan taşın rengindeki tüm taşlar |
+| Karıştır (shuffle) | 2 | normal taşları karıştırır (dokunmadan) |
+| +3 Hamle (moves) | 1 | ödüllü geçiş reklamı |
+- Taş seçmeli güçte alt çubukta "Bir taşa dokun!" + ×: vazgeçince güç envantere döner. Android geri tuşu önce paneli kapatır / seçimi bırakır.
+- Kazanınca "🎁 Bonus güç ▶": reklamla rastgele 1 güç envantere. Haritada günde bir "Günlük Hediye": rastgele 1 güç, reklamla ×2 (+3 hamle hediye edilmez).
+- Reklam isteyen her düğmede tarayıcıda da kırmızı "▶ Reklam" işareti (`adBadge`) var; tarayıcıda reklam yok, ödül hemen verilir.
+
 ## Kayıt (localStorage `match.*`)
-- stars (bölüm başına yıldız dizisi), unlocked (açık en yüksek bölüm), tips (görülen ipuçları), language, sound.
+- stars (bölüm başına yıldız dizisi), unlocked (açık en yüksek bölüm), tips (görülen ipuçları), inv (güç envanteri), gift (son hediye günü), banner (1 = açık), language, sound.
