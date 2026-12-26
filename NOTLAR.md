@@ -56,3 +56,10 @@
 ### v0.05 görsel paketi
 - 5 yeni 3×3 saydam sprite sayfası, dört ayrı düğme derisi ve toplam 71 atlas karesi; 6 ayrı 1440×2560 bölge fonu. Güçler, ödüllü reklam işaretleri, panel, harita düğümleri, yıldızlar, kilitler ve animasyonlar yeni görselleri kullanır.
 - v0.04 güç paneli, bonus, günlük hediye, reklam kimlikleri, 60 bölüm, kayıtlar ve mevcut eşleşme taşları/karakterler korunur. APK/AAB derlenmedi.
+
+## v0.07 — sonsuz liman, gardırop ve ödül ekonomisi
+- v0.06 ilk 240 ayarlı bölümün tasarım/hamle/yıldız verisi aynen korunur. 241 ve sonrası her bölüm numarasından taze tohumlu düzen üretilir; gerçek Board kurallarıyla normal takas çözümü bulunup aynı tohumla başlatılır, başarısız adaylar kolaylaştırılır. En az bir reklamsız çözüm doğrulanır (oyuncu yanlış hamle yapabilir); zorluk yumuşakça artar, sınırsız harita yalnız görünür düğümleri işler.
+- 4 kıyafet, 3 yeni gerçek alfa kaptan/balıkçı/ıspanak denizcisi görünümü (her biri 3 duygu pozu), altın veya açıkça belirtilmiş 2–5 ödüllü reklam ilerlemesiyle açılır. Altın normal bölüm kazanımıyla da gelir, reklam şart değildir. 4 beceri: ek hamle, hızlı ipucu, başlangıç gücü, altın bonusu; altınla veya 3 ödüllü reklamla bir kademe. Eski kayıt ve yıldızlar korunur; bir kerelik eski ilerleme altın karşılığı.
+- Günde bir ücretsiz güç+altın hediyesi (isteğe bağlı ikiye katlama), günlük en çok 4 açık ödüllü ek sandık, kazanılan altını isteğe bağlı ×2, mevcut güç/bonus/ek hamle reklamları korunur. Reklam ödülü SDK Reward olayı + kapanıştan sonra verilir; ayrılma ve gösterim hatası ödülsüz, consent ve frekans kuralları korunur. Tarayıcı yalnız test simülasyonu.
+- Mevcut 6 bölge fonu ve saydam taş/efektler korunur. Canlı kostümlü ana ekran, dil/ses/tam ekran düğmeleri, net gardırop/beceri/sandık/sonuç panelleri. Arka plan ve reklamda ses tamamen kesilir. APK/AAB veya mağaza işlemi yapılmadı.
+- AAB öncesi Jawk'ın belirlediği 16 dil listesi (en-US, tr-TR, es-ES, fr-FR, de-DE, pt-BR, ru-RU, id, vi, ja-JP, zh-CN, ko-KR, hi-IN, ar, bn-BD, ur) tam kontrol edilecek; mevcut dil seçenekleri korunmuştur.

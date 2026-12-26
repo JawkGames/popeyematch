@@ -1,6 +1,6 @@
 {
   "name": "popeyematch",
-  "version": "0.0.3",
+  "version": "0.0.7",
   "private": true,
   "description": "Popeye Match",
   "dependencies": {
@@ -10,7 +10,7 @@
     "@capacitor/core": "^8.5.3"
   },
   "scripts": {
-    "test": "node tools/smoke.mjs",
+    "test": "node --test tools/*.test.mjs && node tools/smoke.mjs",
     "assets": "python3 tools/assets.py",
     "calibrate": "node tools/calibrate.mjs"
   }

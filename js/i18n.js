@@ -2,6 +2,7 @@
 // Yeni yazı = keys listesine anahtar + her dile aynı sırayla çeviri.
 import { LANGUAGES, deviceLanguage } from './languages.js';
 import { read, save } from './save.js';
+import { economyText } from './economy-i18n.js';
 export const keys = (
   'play level moves score start next retry map resume pause language complete fail extra error punch punchHint goals weed crate chain collect ' +
   'swipe tipWave tipKeg tipSpin finale shuffle good great super amazing lastMoves a0 a1 a2 a3 a4 a5 soon best powers ad bRow bCol bBomb bColor bShuffle bMoves tapTile gift take bonus'
@@ -32,6 +33,7 @@ export function select(code) {
   const words = (rows[lang.code] || rows.en).split('|');
   const en = rows.en.split('|');
   keys.forEach((k, i) => (t[k] = words[i] || en[i]));
+  Object.assign(t,economyText(lang.code));
   save('language', lang.code);
 }
 select(read('language', deviceLanguage()));

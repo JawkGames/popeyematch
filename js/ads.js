@@ -5,7 +5,7 @@
 import { AD_CONFIG } from './config.js';
 import { platform } from './platform.js';
 
-const simulated = !platform.isNativeApp() || AD_CONFIG.isTestMode;
+const simulated = !platform.isNativeApp();
 const KINDS = {
   interstitial: {
     prepare: 'prepareInterstitial',
@@ -34,6 +34,9 @@ class AdsManager {
   constructor() {
     this.initialized = false;
     this.loading = {};
+    this.retry={};
+    this.retryTimers={};
+    this.privacyRequired=false;
     this.ready = {
       interstitial: false,
       rewarded: false,
@@ -78,7 +81,8 @@ class AdsManager {
       let info = await AdMob.requestConsentInfo();
       if (info.isConsentFormAvailable && info.status === 'REQUIRED')
         info = await AdMob.showConsentForm();
-      this.allowed = info.canRequestAds;
+      this.privacyRequired = info?.privacyOptionsRequirementStatus === "REQUIRED";
+      this.allowed = info?.canRequestAds === true;
       if (!this.allowed) return;
       Object.keys(KINDS).forEach((k) => this._prepare(k));
     } catch (err) {
@@ -93,27 +97,31 @@ class AdsManager {
   }
   async _load(kind) {
     const AdMob = this._plugin();
-    if (!AdMob || !AD_CONFIG.appId) return;
+    if (!AdMob || !AD_CONFIG.appId || !this.allowed) return;
     const k = KINDS[kind];
+    if(this.retryTimers[kind]){clearTimeout(this.retryTimers[kind]);delete this.retryTimers[kind]}
     try {
       await AdMob[k.prepare]({
         adId: AD_CONFIG[k.idKey],
         isTesting: AD_CONFIG.isTestMode,
       });
-      this.ready[kind] = true;
+      this.ready[kind] = true;this.retry[kind]=0;
     } catch (_) {
       this.ready[kind] = false;
+      this.retry[kind]=Math.min(300000,this.retry[kind]?this.retry[kind]*2:30000);
+      this.retryTimers[kind]=setTimeout(()=>this._prepare(kind),this.retry[kind]);
     }
   }
 
-  _muteGame(on) {
-    const ctx = this.audio && this.audio.ctx;
-    if (!ctx) return;
-    try {
-      on ? ctx.suspend() : ctx.resume();
-    } catch (_) {}
+  _muteGame(on) { this.audio?.setAdPaused?.(on); }
+  async privacy(){
+    if(simulated||this.busy)return false;
+    const ad=this._plugin();if(!ad?.showPrivacyOptionsForm)return false;
+    this.busy=true;this._muteGame(true);
+    try{await ad.showPrivacyOptionsForm();const info=await ad.requestConsentInfo();this.allowed=info?.canRequestAds===true;this.privacyRequired=info?.privacyOptionsRequirementStatus==='REQUIRED';if(this.allowed){Object.keys(KINDS).forEach(k=>this._prepare(k));if(this.banner.on)this._banner()}else{this.banner.dp=0;try{await ad.hideBanner()}catch{}}return true}
+    catch{return false}
+    finally{this.busy=false;this._muteGame(false)}
   }
-
   async _show(kind) {
     if (this.busy || (!simulated && !this.allowed)) return false;
     this.busy = true;
@@ -129,7 +137,7 @@ class AdsManager {
           if (!this.ready[kind]) await this._prepare(kind);
           if (this.ready[kind]) {
             // Dismissal can arrive without a reward if the user closes early.
-            let close,
+            let close, watchdog,
               earned = false;
             const closed = new Promise((resolve) => (close = resolve));
             const listeners = [];
@@ -152,11 +160,8 @@ class AdsManager {
                     },
                   ),
                 );
-              const result = AdMob[k.show]()
-                .then((reward) => {
-                  earned ||= Boolean(reward?.amount > 0);
-                })
-                .catch(() => close(false));
+              watchdog=setTimeout(()=>close(false),150000);
+              const result = Promise.resolve().then(()=>AdMob[k.show]()).catch(()=>close(false));
               if (await closed) {
                 if (k.rewarded)
                   await Promise.race([
@@ -166,7 +171,8 @@ class AdsManager {
                 ok = !k.rewarded || earned;
               }
             } finally {
-              for (const handle of listeners) await handle.remove();
+              clearTimeout(watchdog);
+              for (const handle of listeners) try{await handle.remove()}catch{}
             }
           }
         }
@@ -226,6 +232,7 @@ class AdsManager {
   }
   async _banner() {
     const AdMob = this._plugin();
+    if(!this.allowed||!AdMob||!AD_CONFIG.bannerId)return;
     try {
       await AdMob.showBanner({
         adId: AD_CONFIG.bannerId,
@@ -243,7 +250,8 @@ class AdsManager {
   }
 
   /** Kısa ödüllü geçiş reklamı. Ödül kazanıldıysa true. */
-  showRewardedInterstitial() {
+  async showRewardedInterstitial() {
+    if(!simulated&&!this.ready.rewardedInterstitial){await this._prepare('rewardedInterstitial');if(!this.ready.rewardedInterstitial)return this._show('rewarded')}
     return this._show('rewardedInterstitial');
   }
 }

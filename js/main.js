@@ -11,6 +11,9 @@ import { t, lang, rtl, select } from './i18n.js';
 import { read, save } from './save.js';
 import { ads } from './ads.js';
 import { audio } from './audio.js';
+import {wallet,SUITS,SKILLS,AD_WATCHES_PER_SKILL,CHEST_LIMIT,CHEST_COINS,FREE_GIFT_COINS,
+ own,equip,buySuit,watchSuit,suitWatch,rank,skillPrice,buySkill,watchSkill,skillWatch,
+ credit,persist,winCoins,startingMoves,hintDelay,freeStartBoosts,chestToday,claimAdChest} from './economy.js';
 
 platform.applyBodyClass();
 const web = !platform.isNativeApp();
@@ -42,8 +45,13 @@ let mode = 'menu',
   G = null;
 const buttons = [];
 // kayıtlar
-let stars = safeJSON(read('stars', '[]'), []);
-let unlocked = +read('unlocked', 1);
+const oldStars=safeJSON(read('stars','{}'),{});
+let stars=Object.fromEntries(Object.entries(oldStars&&typeof oldStars==='object'?oldStars:{}).filter(([k,v])=>/^\d+$/.test(k)&&Number.isInteger(v)&&v>=1&&v<=3));
+let starTotal=Object.values(stars).reduce((a,b)=>a+b,0);
+let unlocked=Number(read('unlocked',1));unlocked=Number.isSafeInteger(unlocked)&&unlocked>=1?unlocked:1;
+// Honour progress earned before the wardrobe update. Award legacy coins only once.
+if(read('economy',null)===null){wallet.coins=Math.min(3000,starTotal*12);persist()}
+
 let tips = safeJSON(read('tips', '{}'), {});
 let inv = safeJSON(read('inv', '{}'), {}); // güç envanteri (günlük hediye, bonus)
 function safeJSON(s, f) {
@@ -85,8 +93,9 @@ function openPopup(p) {
 const TOP = 286,
   BOTTOM = 150;
 function startLevel(n) {
-  const L = levelData(n);
-  const b = new Board(L, (Date.now() ^ (n * 2654435761)) >>> 0);
+  const original = levelData(n);
+  const L={...original,moves:original.moves+startingMoves()};
+  const b=new Board(L,original.seed??((Date.now() ^ Math.imul(n,2654435761))>>>0));
   const g = {
     n,
     L,
@@ -105,6 +114,7 @@ function startLevel(n) {
     drag: null,
     idle: 0,
     hint: null,
+    armSource: null, freeBoosts:freeStartBoosts(),
     arm: null, // seçili güç: tahtada bir taşa dokunulunca uygulanır
     used: {}, // bu denemede kullanılan güçler (BOOST.max sınırı)
     drawer: 0, // yan güç paneli açılma oranı
@@ -210,7 +220,7 @@ function doPower(r, c) {
   const g = G;
   const phases = g.b.power(g.arm, r, c);
   if (!phases) return;
-  g.arm = null;
+  g.arm = null;g.armSource=null;
   setMood(g, 'wink', 1.4);
   g.word = 0;
   g.hint = null;
@@ -461,8 +471,9 @@ function win(g) {
   const sc = g.b.score,
     [s2, s3] = g.L.stars;
   const st = sc >= s3 ? 3 : sc >= s2 ? 2 : 1;
-  g.result = { stars: st, score: sc, newBest: st > (stars[g.n - 1] || 0) };
-  stars[g.n - 1] = max(stars[g.n - 1] || 0, st);
+  const previous=stars[g.n-1]||0,cargo=winCoins(st,previous===0);
+  g.result={stars:st,score:sc,newBest:st>previous,coins:cargo,doubled:false};
+  stars[g.n-1]=max(previous,st);starTotal+=max(previous,st)-previous;credit(cargo);
   unlocked = max(unlocked, g.n + 1);
   saveProgress();
   bannerCheck();
@@ -521,7 +532,10 @@ function giveBoost(id, n = 1) {
 async function useBoost(q) {
   const g = G;
   if (!g || busy(g) || g.arm || boostLeft(g, q) <= 0) return;
-  if ((inv[q.id] || 0) > 0) {
+  let source='ad';
+  if((g.freeBoosts[q.id]||0)>0){g.freeBoosts[q.id]--;source='starter'}
+  else if ((inv[q.id] || 0) > 0) {
+    source='inventory';
     inv[q.id]--;
     saveProgress();
   } else {
@@ -531,14 +545,14 @@ async function useBoost(q) {
       return;
     }
   }
-  if (G !== g) return giveBoost(q.id);
+  if (G !== g) {if(source!=='starter')giveBoost(q.id);return}
   g.used[q.id] = (g.used[q.id] || 0) + 1;
   g.drawerOpen = false;
   g.hint = null;
   g.idle = 0;
   audio.play('make');
   if (q.cell) {
-    g.arm = q.id;
+    g.arm = q.id;g.armSource=source;
     return;
   }
   if (q.id === 'moves') {
@@ -556,8 +570,8 @@ function cancelArm() {
   const g = G;
   if (!g || !g.arm) return;
   g.used[g.arm]--;
-  giveBoost(g.arm);
-  g.arm = null;
+  if(g.armSource==='starter')g.freeBoosts[g.arm]=(g.freeBoosts[g.arm]||0)+1;else giveBoost(g.arm);
+  g.arm = null;g.armSource=null;
 }
 // kazanınca: reklam izle, rastgele bir güç kazan
 async function winBonus() {
@@ -573,28 +587,49 @@ async function winBonus() {
   giveBoost(g.bonusGot);
   audio.play('star');
 }
-// günlük hediye (haritada): 1 güç, reklamla 2
-const today = () => new Date().toDateString();
-const giftReady = () => read('gift', '') !== today();
-let giftId = 'punch';
-function openGift() {
-  giftId = randBoost();
-  openPopup('gift');
+// Daily gift and separate clearly described optional ad chest claims.
+const today=()=>new Date().toDateString();
+const giftReady=()=>read('gift','')!==today();
+let giftId='punch';
+function openGift(){giftId=randBoost();openPopup('gift')}
+function takeGift(n){
+ if(!giftReady())return false;
+ const amount=FREE_GIFT_COINS*n;
+ giveBoost(giftId,n);credit(amount);save('gift',today());
+ audio.play('star');label('+'+amount+' '+t.coins,'#ffe14a',40,H*.5);giftId=randBoost();
+ return true;
 }
-function takeGift(n) {
-  giveBoost(giftId, n);
-  save('gift', today());
-  popup = null;
-  audio.play('star');
-  label('+' + n + ' ' + t[boostOf(giftId).key], '#ffe14a', 40, H * 0.5);
+async function giftDouble(){
+ if(!giftReady()||ads.busy)return;
+ if(await ads.showRewarded())takeGift(2);else error=clock+2;
 }
-async function giftDouble() {
-  const ok = await ads.showRewarded();
-  if (!ok) {
-    error = clock + 2;
-    return;
-  }
-  takeGift(2);
+async function chestExtra(){
+ if(chestToday().ads>=CHEST_LIMIT||ads.busy)return;
+ const id=giftId;
+ if(!(await ads.showRewarded())){error=clock+2;return}
+ if(!claimAdChest())return;
+ giveBoost(id);audio.play('star');label('+'+CHEST_COINS+' '+t.coins,'#ffe14a',40,H*.5);giftId=randBoost();
+}
+async function doubleWin(g){
+ if(!g.result||g.result.doubled||ads.busy)return;
+ if(!(await ads.showRewardedInterstitial())){error=clock+2;return}
+ if(!g.result.doubled){g.result.doubled=true;credit(g.result.coins);audio.play('star')}
+}
+async function rewardFor(fn){
+ if(ads.busy)return;
+ if(await ads.showRewarded()){if(fn())audio.play('star')}
+ else error=clock+2;
+}
+function heroId(pose='happy'){
+ if(wallet.suit==='sailor')return pose;
+ const mood=pose==='sad'?'sad':pose==='hero'||pose==='celebrate'?'celebrate':'happy';
+ return 'outfit_'+wallet.suit+'_'+mood;
+}
+function heroSprite(pose,x,y,w,h=w){v.fitSprite(heroId(pose),x,y,w,h)}
+function coinsBar(x,y,w=160){
+ v.box(x,y,w,48,'#112d44e8','#ffda79',16);
+ v.fitSprite('mapChest',x-w/2+29,y,44,44);
+ v.text(String(wallet.coins),x+17,y,25,'#ffe14a',w-62);
 }
 // sonuç ekranından çıkarken geçiş reklamı (bekleme süresine uyar, ilk bölümlerde yok)
 async function leave(fn) {
@@ -702,13 +737,10 @@ function bind() {
   const background = () => {
     if (mode === 'play' && G && !popup && !G.ended) openPopup('pause');
   };
-  window.addEventListener('blur', background);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      background();
-      audio.ctx?.suspend();
-    } else if (!ads.busy) audio.ctx?.resume();
-  });
+  window.addEventListener('blur',background);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)background()});
+  document.addEventListener('pause',background);
+  window.addEventListener('jawk-app-inactive',background);
 }
 function pause() {
   if (!G || G.ended) return;
@@ -722,13 +754,10 @@ function back() {
     popup = mode === 'play' ? 'pause' : null;
     return true;
   }
+  if(['gift','wardrobe','skills'].includes(popup)){popup=null;return true}
   if (mode === 'menu') return false;
   if (mode === 'map') {
     change('menu');
-    return true;
-  }
-  if (popup === 'gift') {
-    popup = null;
     return true;
   }
   if (!popup && G && G.drawerOpen) {
@@ -774,6 +803,7 @@ if (web)
     trySwap,
     tick: (ms) => tick(ms),
     buttons,
+    wallet,
   };
 
 // ---------- arayüz ----------
@@ -812,6 +842,7 @@ function toolbar(y) {
   const x=W-42;
   soundButton(x,y,60,52);
   if(web) iconButton('uiFullscreen',x-72,y,60,52,full);
+  button(x-(web?144:72),y,60,52,'🌐',()=>openPopup('lang'),'blue',28);
 }
 function modal(w, h, y = H / 2) {
   v.box(W / 2, H / 2, W, H, '#05101cb8', '', 0);
@@ -839,12 +870,12 @@ function hud(g) {
   const c = v.c;
   // üst şerit
   iconButton('uiPause',44,36,62,52,pause);
-  v.text(t.level.replace('{n}', g.n), W / 2, 36, 32, '#ffe778', 300);
+  v.text(t.level.replace('{n}', g.n), W / 2-12, 36, 32, '#ffe778', 260);
   toolbar(36);
   // panel
   v.spriteRect('panelInfo',W/2,150,W-24,156);
   const pose = clock < g.moodUntil ? g.mood : g.b.moves <= 3 && !g.ended && !g.b.goalsDone() ? 'sad' : 'happy';
-  v.sprite(pose, 92, 150 + sin(clock * 2.2) * 3, 138);
+  heroSprite(pose,92,150+sin(clock*2.2)*3,138,140);
   // hamle
   const low = g.b.moves <= 5;
   v.spriteRect('panelMoves',232,150,116,124);
@@ -1006,7 +1037,7 @@ function drawer(g) {
   button(px + pw / 2 - 44, y0 + 42, 52, 48, '×', () => (g.drawerOpen = false), 'red', 30);
   BOOST.forEach((q, i) => {
     const y = y0 + 84 + i * ih + ih / 2,
-      have = inv[q.id] || 0,
+      have = (inv[q.id] || 0)+(g.freeBoosts[q.id]||0),
       off = boostLeft(g, q) <= 0;
     button(px, y, pw - 28, ih - 12, '', () => useBoost(q), off ? 'dark' : have ? 'green' : 'blue');
     boostIcon(q, px - pw / 2 + 56, y, 60);
@@ -1049,46 +1080,42 @@ function introPanel(g) {
   done();
 }
 function winPanel(g) {
-  const done = modal(600, 680);
-  v.text(t.complete, W / 2, H / 2 - 260, 48, '#ffe170', 560);
-  const st = g.result.stars;
-  for (let i = 0; i < 3; i++) {
-    const at = 0.25 + i * 0.4,
-      k = clamp((popT - at) / 0.25, 0, 1);
-    const x = W / 2 + (i - 1) * 150,
-      y = H / 2 - 140 - (i === 1 ? 26 : 0);
-    v.fitSprite('uiStarEmpty',x,y,124,124);
-    if (i < st && k > 0) {
-      if (!g['star' + i]) {
-        g['star' + i] = 1;
-        audio.play('star', 0.9, 1 + i * 0.12);
-        v.burst('star', x, y, 12, 300, 0.6, '#ffe14a');
-      }
-      const size=124*(1+(1-k)*.6); v.fitSprite('uiStar',x,y,size,size);
+  const done=modal(640,820), mid=H/2;
+  v.text(t.complete,W/2,mid-356,44,'#ffe170',550);
+  const st=g.result.stars;
+  for(let i=0;i<3;i++){
+    const at=.25+i*.4,k=clamp((popT-at)/.25,0,1),x=W/2+(i-1)*142,y=mid-232-(i===1?18:0);
+    v.fitSprite('uiStarEmpty',x,y,108,108);
+    if(i<st&&k>0){
+      if(!g['star'+i]){g['star'+i]=1;audio.play('star',.9,1+i*.12);v.burst('star',x,y,12,300,.6,'#ffe14a')}
+      const size=108*(1+(1-k)*.6);v.fitSprite('uiStar',x,y,size,size);
     }
   }
-  v.text(t.score, W / 2, H / 2 - 18, 28, '#cfe9ff');
-  v.text(String(g.result.score), W / 2, H / 2 + 30, 54, 'white');
-  v.sprite('celebrate', W / 2 + 190, H / 2 + 120, 170);
-  // reklam izle: bonus güç
-  if (g.bonusGot) {
-    boostIcon(boostOf(g.bonusGot), W / 2 - 200, H / 2 + 96, 56);
-    v.text('+1 ' + t[boostOf(g.bonusGot).key], W / 2 - 50, H / 2 + 96, 28, '#ffe14a', 260);
-  } else {
-    button(W / 2 - 60, H / 2 + 96, 360, 64, '', winBonus, 'gold');
-    v.fitSprite('powerGift',W/2-210,H/2+96,54,54);
-    v.text(t.bonus, W / 2 - 90, H / 2 + 95, 24, '#fffcef', 170);
-    adBadge(W / 2 + 64, H / 2 + 96, 0.85);
+  v.text(t.score+' '+g.result.score,W/2-60,mid-130,40,'#fffcef',380);
+  heroSprite('celebrate',W/2+195,mid-55,150,176);
+  v.fitSprite('mapChest',W/2-155,mid-55,68,68);
+  v.text('+'+(g.result.doubled?g.result.coins*2:g.result.coins)+' '+t.coins,W/2-65,mid-55,28,'#ffe14a',195);
+  if(!g.result.doubled){
+    button(W/2-75,mid+25,354,68,'',()=>doubleWin(g),'gold');
+    v.text(t.doubleCoins,W/2-105,mid+25,23,'#fffcef',215);
+    adBadge(W/2+60,mid+25,.78);
+  }else v.text('✔ '+t.rewardReady,W/2-65,mid+25,26,'#a4ffad',310);
+  if(g.bonusGot){boostIcon(boostOf(g.bonusGot),W/2-190,mid+105,58);v.text('+1 '+t[boostOf(g.bonusGot).key],W/2-45,mid+105,27,'#ffe14a',230)}
+  else{
+    button(W/2,mid+108,462,76,'',winBonus,'gold');
+    v.fitSprite('powerGift',W/2-187,mid+108,58,58);
+    v.text(t.bonus,W/2-38,mid+108,25,'#fffcef',245);
+    adBadge(W/2+154,mid+108,.95);
   }
-  if (error > clock) v.text(t.error, W / 2, H / 2 + 140, 26, '#ff9684');
-  button(W / 2 - 60, H / 2 + 190, 340, 84, t.next, () => leave(() => startLevel(g.n + 1)), 'green', 40);
-  button(W / 2 - 60, H / 2 + 280, 260, 62, t.map, () => leave(toMap), 'blue', 30);
+  if(error>clock)v.text(t.error,W/2,mid+166,26,'#ff9684');
+  button(W/2,mid+223,370,86,t.next,()=>leave(()=>startLevel(g.n+1)),'green',38);
+  button(W/2,mid+330,300,66,t.map,()=>leave(toMap),'blue',30);
   done();
 }
 function losePanel(g) {
   const done = modal(600, 640);
   v.text(t.fail, W / 2, H / 2 - 270, 48, '#ffb38a', 560);
-  v.sprite('sad', W / 2, H / 2 - 160, 170);
+  heroSprite('sad',W/2,H/2-160,170,170);
   const n = g.L.goals.length;
   g.L.goals.forEach((goal, i) => {
     const x = W / 2 + (i - (n - 1) / 2) * 130;
@@ -1131,41 +1158,97 @@ function langPanel() {
       popup = mode === 'play' ? 'pause' : null;
     }, l === lang ? 'green' : 'blue', 26);
   });
+  if(ads.privacyRequired)button(W/2,H/2+423,370,44,t.privacy,()=>ads.privacy(),'dark',23);
   done();
 }
-function giftPanel() {
-  const done = modal(560, 580);
-  const q = boostOf(giftId);
-  v.fitSprite('powerGift',W/2-190,H/2-236,54,54);
-  v.text(t.gift, W / 2+18, H / 2 - 236, 40, '#ffe170', 390);
-  v.glow(W / 2, H / 2 - 90, 130, 'rgba(255,230,140,0.45)');
-  boostIcon(q, W / 2, H / 2 - 90 + sin(clock * 3) * 6, 150);
-  v.text(t[q.key], W / 2, H / 2 + 26, 34, 'white', 480);
-  const k = 1 + sin(clock * 5) * 0.04;
-  button(W / 2, H / 2 + 120, 400 * k, 88 * k, '', giftDouble, 'gold');
-  v.text('×2', W / 2 - 80, H / 2 + 118, 46, '#fffcef');
-  adBadge(W / 2 + 80, H / 2 + 120, 1);
-  button(W / 2, H / 2 + 226, 300, 70, t.take, () => takeGift(1), 'green', 32);
-  if (error > clock) v.text(t.error, W / 2, H / 2 + 172, 26, '#ff9684');
+function giftPanel(){
+  const done=modal(610,730),mid=H/2,c=chestToday(),free=giftReady(),q=boostOf(giftId);
+  v.text(t.chest,W/2,mid-318,40,'#ffe170',510);
+  coinsBar(W/2,mid-244,210);
+  v.fitSprite('powerGift',W/2-100,mid-112,142,142);
+  boostIcon(q,W/2+95,mid-112,125);
+  v.text(t[q.key],W/2,mid-11,32,'#fffcef',500);
+  if(free){
+    v.text('+'+FREE_GIFT_COINS+' '+t.coins+' · +1',W/2,mid+42,30,'#ffe14a',480);
+    button(W/2,mid+111,444,76,'',giftDouble,'gold');
+    v.text('×2',W/2-72,mid+111,43,'#fffcef');
+    adBadge(W/2+87,mid+111,1);
+    button(W/2,mid+212,380,76,t.freeClaim,()=>takeGift(1),'green',30);
+  }else if(c.ads<CHEST_LIMIT){
+    v.text('+'+CHEST_COINS+' '+t.coins+' · +1',W/2,mid+49,30,'#ffe14a',490);
+    button(W/2,mid+132,468,88,'',chestExtra,'gold');
+    v.text(t.chestMore,W/2-68,mid+131,27,'#fffcef',260);
+    adBadge(W/2+152,mid+132,1);
+    v.text(c.ads+' / '+CHEST_LIMIT,W/2,mid+216,31,'#cfe9ff');
+  }else v.text(t.chestLimit,W/2,mid+110,30,'#cfe9ff',500);
+  if(error>clock)v.text(t.error,W/2,mid+272,24,'#ff9684');
+  button(W/2,mid+310,250,56,t.resume,()=>popup=null,'blue',27);
+  button(W/2+260,mid-319,56,52,'×',()=>popup=null,'red',32);
   done();
 }
-// ---------- menü ----------
-function menu() {
-  const c = v.c;
-  if (coverImg) {
-    const s = max(W / coverImg.width, H / coverImg.height);
-    c.drawImage(coverImg, (W - coverImg.width * s) / 2, (H - coverImg.height * s) / 2, coverImg.width * s, coverImg.height * s);
-  }
-  const k = 1 + sin(clock * 3) * 0.03;
-  button(W / 2, H * 0.47, 360 * k, 104 * k, t.play.toLocaleUpperCase(lang.code), () => change('map'), 'green', 52);
-  button(W / 2, H * 0.47 + 110, 300, 62, '🌐 ' + lang.name, () => openPopup('lang'), 'dark', 26);
-  const total = stars.reduce((a, b) => a + (b || 0), 0);
-  v.box(110, 36, 170, 52, '#0b1f36cc', '#ffd68a', 20);
-  v.fitSprite('uiStar',49,36,38,38);
-  v.text(String(total), 115, 37, 30, '#ffe14a');
-  toolbar(36);
-  v.text('v' + C.surum, 46, H - 24 - BAN, 20, '#ffffffcc');
-  if (web) v.text('P · O ⛶ · Esc', W / 2, H - 24 - BAN, 18, '#ffe9c4', 520);
+function wardrobePanel(){
+  const done=modal(660,960),mid=H/2;
+  v.text(t.wardrobe,W/2,mid-434,44,'#ffe170',560);
+  coinsBar(W/2,mid-350,215);
+  button(W/2+280,mid-436,58,56,'×',()=>popup=null,'red',30);
+  SUITS.forEach((q,i)=>{
+    const y=mid-242+i*182,owned=own(q.id),selected=wallet.suit===q.id;
+    v.box(W/2,y,588,162,selected?'#225b5a':'#15314c','#f6ce75',22);
+    const id=q.id==='sailor'?'happy':'outfit_'+q.id+'_happy';
+    v.fitSprite(id,W/2-211,y,145,145);
+    v.text(t[q.key],W/2+35,y-40,30,'#fffcef',355);
+    if(owned)button(W/2+32,y+32,315,72,selected?t.equipped:t.equip,()=>equip(q.id),selected?'dark':'green',28);
+    else{
+      button(W/2-54,y+32,166,74,'◉ '+q.cost,()=>{if(!buySuit(q.id))error=clock+2},'blue',25);
+      button(W/2+127,y+32,184,74,'',()=>rewardFor(()=>watchSuit(q.id)),'gold');
+      adBadge(W/2+92,y+32,.78);v.text(suitWatch(q.id)+'/'+q.ads,W/2+170,y+32,24,'#fffcef');
+    }
+  });
+  if(error>clock)v.text(t.error,W/2,mid+437,24,'#ff9684');
+  done();
+}
+function skillsPanel(){
+  const done=modal(660,960),mid=H/2;
+  v.text(t.skills,W/2,mid-434,44,'#ffe170',560);
+  coinsBar(W/2,mid-350,215);
+  button(W/2+280,mid-436,58,56,'×',()=>popup=null,'red',30);
+  SKILLS.forEach((q,i)=>{
+    const y=mid-242+i*182,cost=skillPrice(q.id),level=rank(q.id);
+    v.box(W/2,y,588,162,'#163755','#f6ce75',22);
+    v.fitSprite(q.icon,W/2-211,y,108,108);
+    v.text(t[q.key],W/2+22,y-43,28,'#fffcef',355);
+    const detail=q.id==='moves'?'+'+level:q.id==='guide'?hintDelay().toFixed(1)+'s':q.id==='starter'?String(level):'+'+15*level+'%';
+    v.text(detail+'  ·  '+level+'/'+q.costs.length,W/2+24,y-7,24,'#ffe14a',370);
+    if(cost===undefined)v.text('✔ '+t.maxed,W/2+26,y+42,29,'#8dff7a',360);
+    else{
+      button(W/2-54,y+40,166,66,'◉ '+cost,()=>{if(!buySkill(q.id))error=clock+2},'blue',25);
+      button(W/2+127,y+40,184,66,'',()=>rewardFor(()=>watchSkill(q.id)),'gold');
+      adBadge(W/2+92,y+40,.78);v.text(skillWatch(q.id)+'/'+AD_WATCHES_PER_SKILL,W/2+170,y+40,23,'#fffcef');
+    }
+  });
+  if(error>clock)v.text(t.error,W/2,mid+437,24,'#ff9684');
+  done();
+}
+// ---------- main menu: live character over the actual bright harbor scene ----------
+function menu(){
+  v.drawArea(0);
+  const h=H-BAN;
+  coinsBar(106,40,186);
+  toolbar(40);
+  v.fitSprite('logo',W/2,Math.max(140,h*.16),520,220);
+  heroSprite('hero',W/2,h*.40+sin(clock*2.3)*8,380,Math.min(430,h*.36));
+  const k=1+sin(clock*3)*.027;
+  button(W/2,h*.65,420*k,102*k,t.play.toLocaleUpperCase(lang.code),()=>{mapFocus=true;change('map')},'green',49);
+  const y=h*.79,items=[['wardrobe','happy',()=>openPopup('wardrobe')],['skills','powerColor',()=>openPopup('skills')],['chest','powerGift',openGift]];
+  items.forEach(([key,id,fn],i)=>{
+    const x=W/2+(i-1)*222;
+    button(x,y,200,145,'',fn,'blue');
+    v.fitSprite(id,x,y-23,74,74);v.text(t[key],x,y+37,24,'#fffcef',180);
+  });
+  v.fitSprite('uiStar',W/2-95,h*.9,40,40);v.text(String(starTotal),W/2-52,h*.9,27,'#ffe14a');
+  v.text(t.best+' '+unlocked,W/2+84,h*.9,26,'#fffcef',200);
+  v.text('v'+C.surum,52,h-22,20,'#ffffffcc');
+  if(web)v.text('WEB TEST · O ⛶',W/2,h-22,18,'#fff3c4',420);
 }
 // ---------- harita ----------
 // sonsuz harita: açık bölümün 15 ilerisine kadar (10'un katına yuvarlı) gösterilir, bölgeler 10'ar bölümde döner
@@ -1182,8 +1265,9 @@ function mapRng(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 function mapTap(x, y) {
-  for (let i = 1; i <= MAPN; i++) {
-    const [nx, ny] = nodePos(i);
+  const near=round((MAPH-290-mapY-y)/GAP)+1;
+  for(let i=max(1,near-1);i<=min(MAPN,near+1);i++){
+    const [nx,ny]=nodePos(i);
     if (Math.hypot(x - nx, y - (ny - mapY)) < 52 && i <= unlocked) {
       audio.play('click', 0.8);
       startLevel(i);
@@ -1204,8 +1288,10 @@ function drawMap() {
   }
   mapY = clamp(mapY, 0, MAPH - H + BAN);
   // bölge şeritleri (her 10 bölüm bir bölge, 6 bölge sırayla döner)
-  const bands = MAPN / 10;
-  for (let b = 0; b < bands; b++) {
+  const bands=MAPN/10;
+  const first=max(1,floor((MAPH-290-mapY-H)/GAP)),last=min(MAPN,Math.ceil((MAPH-290-mapY)/GAP)+2);
+  const bandFirst=max(0,floor((first-1)/10)-1),bandLast=min(bands-1,floor((last-1)/10)+1);
+  for(let b=bandFirst;b<=bandLast;b++){
     const yb = b === 0 ? MAPH : nodePos(b * 10)[1] - GAP / 2,
       yt = b === bands - 1 ? 0 : nodePos(b * 10 + 10)[1] - GAP / 2;
     const top = yt - mapY,
@@ -1219,8 +1305,7 @@ function drawMap() {
     c.fillRect(0, max(0, top), W, min(H, bot) - max(0, top) + 1);
   }
   // süsler (dalga, ada, kaya, şamandıra)
-  const first = max(1, floor((MAPH - 290 - mapY - H) / GAP)),
-    last = min(MAPN, Math.ceil((MAPH - 290 - mapY) / GAP) + 2);
+
   for (let i = first; i <= last; i++) {
     const R = mapRng(i * 31 + 7);
     const [nx, ny] = nodePos(i);
@@ -1257,7 +1342,7 @@ function drawMap() {
   c.stroke();
   c.setLineDash([]);
   // bölge adları
-  for (let b = 0; b < bands; b++) {
+  for(let b=bandFirst;b<=bandLast;b++){
     const [, y] = nodePos(b * 10 + 1);
     const sy = y - mapY + 92;
     if (sy < -40 || sy > H + 40) continue;
@@ -1277,22 +1362,26 @@ function drawMap() {
     v.fitSprite(cur?'mapCurrent':'mapMarker',x,y,r*2.2,r*2.2,0,open?1:.65);
     if(open) v.text(String(i),x,y+2,34,'#ffffff'); else v.fitSprite('uiLock',x,y,36,36);
     if(st) for(let k=0;k<3;k++) v.fitSprite(k<st?'uiStar':'uiStarEmpty',x+(k-1)*26,y+52-(k===1?6:0),28,28);
-    if (cur) v.sprite('pop', x, y - 82 + sin(clock * 3) * 5, 84);
+    if(cur)heroSprite('pop',x,y-82+sin(clock*3)*5,84,84);
   }
   // üst çubuk
   v.box(W / 2, 36, W, 76, '#0b1f36cc', '', 0);
   button(44, 36, 64, 52, '←', () => change('menu'), 'red', 32);
-  const total = stars.reduce((a, b) => a + (b || 0), 0);
-  v.fitSprite('uiStar',W/2-135,36,36,36);
-  v.text(String(total),W/2-25,37,32,'#ffe14a',180);
+  coinsBar(W/2-105,36,190);
+  v.fitSprite('uiStar',W/2+14,36,36,36);
+  v.text(String(starTotal),W/2+73,37,26,'#ffe14a',105);
   toolbar(36);
   // günlük hediye (günde bir kez)
-  if (giftReady() && !popup) {
+  if (!popup) {
     const k = 1 + sin(clock * 5) * 0.06,
       y = H - 110 - BAN;
     v.glow(W - 86, y, 70, 'rgba(255,220,120,0.4)');
     iconButton('powerGift',W-86,y,116*k,108*k,openGift);
-    v.text(t.gift, W - 86, y + 74, 22, '#fff3c4', 160);
+    v.text(t.chest,W-86,y+74,22,'#fff3c4',175);
+    iconButton('happy',82,y,112,106,()=>openPopup('wardrobe'));
+    v.text(t.wardrobe,82,y+74,22,'#fff3c4',170);
+    // Jump back to highest unlocked stage even after scrolling far into history.
+    button(W/2,y+34,220,58,t.level.replace('{n}',unlocked),()=>{mapFocus=true;mapVel=0},'green',25);
   }
 }
 // ---------- döngü ----------
@@ -1316,7 +1405,7 @@ function tick(ms) {
     g.shownScore += (g.score - g.shownScore) * min(1, dt * 6);
     if (!busy(g)) {
       g.idle += dt;
-      if (g.idle > 5 && !g.hint) g.hint = g.b.findMoves(1)[0] || null;
+      if (g.idle > hintDelay() && !g.hint) g.hint = g.b.findMoves(1)[0] || null;
     }
     if (g.tutOn && g.b.moves < g.L.moves) {
       g.tutOn = false;
@@ -1334,22 +1423,15 @@ function tick(ms) {
     else if (popup === 'lose') losePanel(g);
     else if (popup === 'pause') pausePanel(g);
     else if (popup === 'lang') langPanel();
-  } else if (mode === 'map') {
-    drawMap();
-    v.effects(dt);
-    if (popup === 'lang') {
-      buttons.length = 0;
-      langPanel();
-    } else if (popup === 'gift') {
-      buttons.length = 0;
-      giftPanel();
-    }
   } else {
-    menu();
+    if(mode==='map')drawMap();else menu();
     v.effects(dt);
-    if (popup === 'lang') {
-      buttons.length = 0;
-      langPanel();
+    if(popup){
+      buttons.length=0;
+      if(popup==='lang')langPanel();
+      else if(popup==='gift')giftPanel();
+      else if(popup==='wardrobe')wardrobePanel();
+      else if(popup==='skills')skillsPanel();
     }
   }
   // tarayıcıda (yalnız test) banner yer tutucusu: uygulamada gerçek banner bu alanı kaplar

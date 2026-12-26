@@ -104,8 +104,13 @@ def extra_sprites():
                 out[k] = fit(cell, limit)
     return out
 
+def outfits():
+    ids = [f'outfit_{name}_{pose}' for name in ('captain','fisher','spinach') for pose in ('happy','sad','celebrate')]
+    cells = split_sheet('generated-outfits.png', ids, [0,428/1254,815/1254,1], [0,413/1254,831/1254,1])
+    return {k:fit(im,350) for k,im in cells.items()}
+
 def atlas():
-    sprites = {**objects(), **characters(), **extra_sprites(), 'logo':fit(trim(logo_image()),440)}
+    sprites = {**objects(), **characters(), **extra_sprites(), **outfits(), 'logo':fit(trim(logo_image()),440)}
     W, pad, x, y, rowh, pos = 2048, 4, 4, 4, 0, {}
     for k in sorted(sprites, key=lambda k: -sprites[k].height):
         t = sprites[k]

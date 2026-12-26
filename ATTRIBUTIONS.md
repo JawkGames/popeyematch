@@ -36,3 +36,5 @@ Hepsi Ogg Vorbis (mono). Kaynak: [Wyzowl SFX Kit](https://github.com/wyzowl/sfx-
 ## v0.05 — ek görseller
 
 OpenAI ImageGen: 5 adet gerçek alfa kanallı sprite sheet (güçler, UI, harita, paneller, efektler), `assets/src/generated-{power,ui,map,panels,effects}.png`; 6 ayrı 1440×2560 WebP bölge görseli `assets/area-*.webp`. Mevcut Popeye ve eşleşme taşı kaynakları korunur; UI atlasında 4 ayrı düğme derisi vardır.
+
+- v0.07: OpenAI ImageGen ile özgün 1929 tarihli tasarımdan esinlenen mevcut Popeye karakterine 3 kostüm × 3 duygu pozu üretildi: `assets/src/generated-outfits.png` (gerçek PNG alfa). `tools/assets.py` bunları atlas içine alır; mevcut müzik ve efekt dosyaları değiştirilmedi.
