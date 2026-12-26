@@ -1,8 +1,12 @@
-# Popeye Match — notlar (v0.02)
+# Popeye Match — notlar (v0.03)
+
+## v0.03 görseller
+- 16 saydam nesne/efekt ve 6 tutarlı Popeye pozu; tüm taşlar, engeller, özel taşlar, hedef simgeleri, eşleşme parlaması, kapak ve ikon güncellendi.
+- PNG kaynakları `assets/src/generated-*.png`, çevrimdışı atlası `npm run assets` (Python/Pillow) üretir. Oyun mekaniği, bölüm verisi ve reklamlar değişmedi.
 
 ## Oynanış
 - 9x9'a kadar şekilli tahta. Taş kaydır (ya da dokun + yanındakine dokun), 3 eş yap. Hamle sınırlı, bölüm hedefleri bitince kalan her hamle dalga taşına dönüp patlar (Ispanak Finali, hamle başı +300).
-- Taşlar (6 renk, kodla çizilir): çapa, dümen, deniz kabuğu, can simidi, deniz yıldızı, balık. 1-22. bölüm 5 renk, sonra çoğunlukla 6.
+- Taşlar (6 renk, üretilmiş saydam 3D görseller): çapa, dümen, deniz kabuğu, can simidi, deniz yıldızı, balık. 1-22. bölüm 5 renk, sonra çoğunlukla 6.
 - Özel taşlar: 4'lü = Dalga (yatay 4 → satır, dikey 4 → sütun temizler), L / T = Fıçı (2 adım elmas patlama), 5'li = Süper Ispanak (takas edildiği renkteki tüm taşlar).
 - Birleşimler: dalga+dalga satır+sütun, dalga+fıçı 3 satır+3 sütun, fıçı+fıçı 4 adım elmas, ıspanak+dalga/fıçı o renkteki taşlar o özele dönüp patlar, ıspanak+ıspanak bütün tahta.
 - Engeller: yosun (1-2 kat, üstündeki taş temizlenince), sandık (1-2 can, yanında eşleşme ya da patlama), zincir (taş kayamaz, eşleşme/patlama zinciri kırar). Taşlar boşlukların, sandıkların ve zincirli taşların içinden geçerek düşer.

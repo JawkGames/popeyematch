@@ -248,6 +248,7 @@ function begin(g, ph) {
         o.dieAt = clock;
         g.dying.push(o);
       }
+      v.add('popburst', x, y, 0, 0, 0.26, TS * 0.95);
       v.burst('spark', x, y, v.low ? 3 : 6, 260, 0.5, v.color(h.color));
     }
     for (const q of ph.cells) {
@@ -904,7 +905,7 @@ function winPanel(g) {
   }
   v.text(t.score, W / 2, H / 2 - 18, 28, '#cfe9ff');
   v.text(String(g.result.score), W / 2, H / 2 + 30, 54, 'white');
-  v.sprite('hero', W / 2 + 190, H / 2 + 120, 170);
+  v.sprite('celebrate', W / 2 + 190, H / 2 + 120, 170);
   if (g.n < COUNT) button(W / 2 - 60, H / 2 + 150, 340, 88, t.next, () => leave(() => startLevel(g.n + 1)), 'green', 40);
   else v.text(t.soon, W / 2 - 60, H / 2 + 150, 28, '#ffe778', 380);
   button(W / 2 - 60, H / 2 + 248, 260, 66, t.map, () => leave(toMap), 'blue', 30);

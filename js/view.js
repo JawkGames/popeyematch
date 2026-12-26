@@ -1,6 +1,6 @@
 // Çizim yardımcıları: bölge arka planları (bölge başına bir kez önbelleğe), taş önbelleği, efektler, temel arayüz parçaları.
 // Mantıksal ekran W x H (720 x 1280-1600); tuval RS katı çözünürlükte, çizim bağlamı RS ile ölçeklenir.
-import { makeTile, makeCrate, makeWeed, makeChain, TILE, shade } from './tiles.js';
+import { makeTile, makeCrate, makeWeed, makeChain, TILE, shade, setTileAtlas } from './tiles.js';
 const { sin, cos, PI, random, min, max } = Math;
 const TAU = PI * 2;
 export const AREA_LOOK = [
@@ -20,6 +20,7 @@ export class View {
     this.c = ctx;
     this.atlas = atlas;
     this.frames = frames;
+    setTileAtlas(atlas, frames);
     this.coast = coast;
     this.W = W;
     this.H = H;
@@ -102,7 +103,7 @@ export class View {
     return v;
   }
   tile(color, kind) {
-    return this.get('t' + color + '_' + kind, (S) => makeTile(color, kind, S, this.canInfo()));
+    return this.get('t' + color + '_' + kind, (S) => makeTile(color, kind, S));
   }
   crate(hp) {
     return this.get('c' + hp, (S) => makeCrate(S, hp));
@@ -306,15 +307,9 @@ export class View {
           c.fill();
         }
       } else if (p.kind === 'star') {
-        c.translate(p.x, p.y);
-        c.rotate(p.rot);
-        c.fillStyle = p.extra || '#fff7b0';
-        c.beginPath();
-        for (let i = 0; i < 8; i++) {
-          const r = i % 2 ? 3 : 10 * (0.5 + k * 0.5);
-          c.lineTo(cos((i * PI) / 4) * r, sin((i * PI) / 4) * r);
-        }
-        c.fill();
+        this.sprite('sparkle', p.x, p.y, 13 + 15 * k, p.rot);
+      } else if (p.kind === 'popburst') {
+        this.sprite('burst', p.x, p.y, p.extra * (0.55 + 0.65 * (1 - k)), p.rot * 0.08);
       } else if (p.kind === 'ring') {
         const r = p.extra.r0 + (p.extra.r1 - p.extra.r0) * (1 - k);
         c.strokeStyle = p.extra.col;

@@ -1,6 +1,6 @@
 {
   "name": "popeyematch",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "private": true,
   "description": "Popeye Match",
   "dependencies": {
@@ -11,7 +11,7 @@
   },
   "scripts": {
     "test": "node tools/smoke.mjs",
-    "assets": "node tools/render-tiles.mjs && python3 tools/assets.py",
+    "assets": "python3 tools/assets.py",
     "calibrate": "node tools/calibrate.mjs"
   }
 }
