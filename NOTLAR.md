@@ -1,4 +1,4 @@
-# Popeye Match — notlar (v0.01)
+# Popeye Match — notlar (v0.02)
 
 ## Oynanış
 - 9x9'a kadar şekilli tahta. Taş kaydır (ya da dokun + yanındakine dokun), 3 eş yap. Hamle sınırlı, bölüm hedefleri bitince kalan her hamle dalga taşına dönüp patlar (Ispanak Finali, hamle başı +300).
@@ -25,6 +25,7 @@
 | Geçiş (matchgecis) | ca-app-pub-7983529419004158/9816311960 | Kazan / kaybet penceresinden çıkarken (Sonraki, Tekrar, Harita), 4. bölümden itibaren, en az 90 sn arayla, ödülden sonra 45 sn yok. Oyun ortasında asla. |
 | Ödüllü (matchodullu, 1 Punch) | ca-app-pub-7983529419004158/9633634089 | "Popeye Yumruğu": bölüm başına 1, dokunulan taşı / sandığı kırar, hamle harcamaz. |
 | Ödüllü geçiş (matchodullugecis, 5 Moves) | ca-app-pub-7983529419004158/3363418400 | Hamle bitince "+5 hamle", bölüm denemesi başına 1. |
+| Banner (matchbanner) | ca-app-pub-7983529419004158/7696193895 | Alt, uyarlamalı (ADAPTIVE_BANNER, BOTTOM_CENTER). 5. bölüm (`C.bannerLevel`) ilk açılınca açılır, kayıt `banner`=1, sonra her ekranda hep açık kalır. Yüksekliği (`ads.banner.dp`) `main.js` `BAN` ile ayrılır: oyun alanı, alt düğmeler, harita ve menü yazısı banner'ın üstünde kalır. Tarayıcıda yalnız "AdMob banner" yer tutucu şerit. |
 - AdMob ana yayıncı hesabı (pub-7983529419004158), Android uygulaması "Popeye Match", mağazaya bağlı değil (Play kaydından sonra bağlanacak).
 - maxAdContentRating Teen (13+), isTestMode false. Tarayıcıda reklam yok, ödül hemen verilir.
 

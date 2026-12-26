@@ -62,6 +62,16 @@ function change(m, p = null) {
   popT = 0;
   error = 0;
 }
+// alt banner için ayrılan yükseklik (mantıksal piksel); banner yoksa 0
+let BAN = 0;
+function banUpdate() {
+  const ch = canvas && canvas.clientHeight;
+  BAN = ads.banner.dp && ch ? round((ads.banner.dp * H) / ch) : 0;
+}
+function bannerCheck(n) {
+  if (n >= C.bannerLevel && read('banner', '0') !== '1') save('banner', '1');
+  if (read('banner', '0') === '1') ads.showBanner();
+}
 function openPopup(p) {
   popup = p;
   popT = 0;
@@ -104,6 +114,8 @@ function startLevel(n) {
   b.cells.forEach((x, i) => {
     if (x.t) addVis(g, x.t, i, b.rc(i)[0]);
   });
+  bannerCheck(n);
+  banUpdate();
   layout(g);
   G = g;
   v.clearFx();
@@ -118,10 +130,12 @@ function addVis(g, tl, i, y) {
 }
 function layout(g) {
   const { R, C: Cn } = g.b;
-  const TS = floor(min(84, (W - 24) / Cn, (H - TOP - BOTTOM) / R));
+  const bot = BOTTOM + BAN;
+  g.ban = BAN;
+  const TS = floor(min(84, (W - 24) / Cn, (H - TOP - bot) / R));
   g.TS = TS;
   g.bx = (W - Cn * TS) / 2;
-  g.by = TOP + (H - TOP - BOTTOM - R * TS) / 2;
+  g.by = TOP + (H - TOP - bot - R * TS) / 2;
   v.setTile(TS);
   // tahta zemini (bir kez çizilir)
   const [cv, c] = v.canvas(W, R * TS + 40);
@@ -823,7 +837,7 @@ function drawBoard(g) {
   }
 }
 function bottomBar(g) {
-  const y = H - 78;
+  const y = H - 78 - BAN;
   // Popeye Yumruğu (ödüllü reklam, bölüm başına 1)
   if (!g.punchUsed || g.punch) {
     const pulse = g.punch ? 1 + sin(clock * 8) * 0.06 : 1;
@@ -835,7 +849,7 @@ function bottomBar(g) {
     v.box(W / 2 - 80, y, 400, 60, '#0b1f36e6', '#ffd68a', 20);
     v.text(t.punchHint, W / 2 - 80, y, 24, '#fff3a0', 380);
   }
-  if (error > clock) v.text(t.error, W / 2, H - 150, 30, '#ff9684');
+  if (error > clock) v.text(t.error, W / 2, H - 150 - BAN, 30, '#ff9684');
 }
 function drawPlay(g) {
   const c = v.c;
@@ -955,8 +969,8 @@ function menu() {
   v.box(110, 36, 170, 52, '#0b1f36cc', '#ffd68a', 20);
   v.text('★ ' + total, 110, 37, 30, '#ffe14a');
   toolbar(36);
-  v.text('v' + C.surum, 46, H - 24, 20, '#ffffffcc');
-  if (web) v.text('P · O ⛶ · Esc', W / 2, H - 24, 18, '#ffe9c4', 520);
+  v.text('v' + C.surum, 46, H - 24 - BAN, 20, '#ffffffcc');
+  if (web) v.text('P · O ⛶ · Esc', W / 2, H - 24 - BAN, 18, '#ffe9c4', 520);
 }
 // ---------- harita ----------
 const GAP = 150,
@@ -986,7 +1000,7 @@ function drawMap() {
     mapY += mapVel * v.dt;
     mapVel *= Math.pow(0.04, v.dt);
   }
-  mapY = clamp(mapY, 0, MAPH - H);
+  mapY = clamp(mapY, 0, MAPH - H + BAN);
   // bölge şeritleri
   for (let a = 0; a < 6; a++) {
     const yb = a === 0 ? MAPH : nodePos(a * 10)[1] - GAP / 2,
@@ -1147,7 +1161,10 @@ function tick(ms) {
   c.direction = rtl ? 'rtl' : 'ltr';
   document.documentElement.lang = lang.code;
   buttons.length = 0;
+  banUpdate();
   const g = G;
+  // banner yüksekliği değişince (ilk yükleme) oyun alanı yeniden yerleşir
+  if (mode === 'play' && g && abs(g.ban - BAN) > 2) layout(g);
   if (mode === 'play' && g) {
     if (!popup || g.ended) stepPhases(g, dt);
     g.shownScore += (g.score - g.shownScore) * min(1, dt * 6);
@@ -1185,6 +1202,11 @@ function tick(ms) {
       langPanel();
     }
   }
+  // tarayıcıda (yalnız test) banner yer tutucusu: uygulamada gerçek banner bu alanı kaplar
+  if (web && BAN) {
+    v.box(W / 2, H - BAN / 2, W, BAN, '#000000cc', '#ffffff40', 0);
+    v.text('AdMob banner', W / 2, H - BAN / 2, 22, '#ffffff99');
+  }
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
 class Harbor extends Phaser.Scene {
@@ -1206,6 +1228,7 @@ class Harbor extends Phaser.Scene {
     this.game.events.on('postrender', () => tick(this.game.loop.delta));
     bind();
     ads.init(audio);
+    if (read('banner', '0') === '1') ads.showBanner();
     setTimeout(() => document.getElementById('load')?.remove(), 250);
   }
 }

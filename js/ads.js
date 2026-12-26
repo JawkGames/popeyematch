@@ -1,5 +1,5 @@
 // AdMob reklam modülü (@capacitor-community/admob).
-// - Uygulamada (Capacitor): gerçek geçiş / ödüllü / ödüllü geçiş reklamları.
+// - Uygulamada (Capacitor): gerçek geçiş / ödüllü / ödüllü geçiş reklamları + alt banner.
 // Tüm kimlikler config.js -> AD_CONFIG içinde tek merkezde.
 
 import { AD_CONFIG } from './config.js';
@@ -43,6 +43,10 @@ class AdsManager {
     this.lastInterstitialAt = 0;
     this.lastRewardAt = 0;
     this.audio = null;
+    this.allowed = false;
+    this._initP = null;
+    // alt banner: 5. bölümde açılır, sonra hep açık kalır. dp = yüksekliği (Android dp = CSS px)
+    this.banner = { on: false, dp: 0 };
   }
 
   _plugin() {
@@ -56,8 +60,10 @@ class AdsManager {
     );
   }
 
-  async init(audio) {
-    if (this.initialized) return;
+  init(audio) {
+    return (this._initP ??= this._init(audio));
+  }
+  async _init(audio) {
     this.initialized = true;
     this.audio = audio || null;
     this.lastInterstitialAt = performance.now(); // açılışta hemen geçiş reklamı çıkmasın
@@ -190,6 +196,45 @@ class AdsManager {
     const shown = await this._show('interstitial');
     if (shown) this.lastInterstitialAt = performance.now();
     return shown;
+  }
+
+  /** Alt banner'ı açar (bir kez açılır, kapanmaz). Tarayıcıda yalnız yer tutucu yüksekliği verir. */
+  async showBanner() {
+    if (this.banner.on) return;
+    this.banner.on = true;
+    if (simulated) {
+      this.banner.dp = 56;
+      return;
+    }
+    await this.init();
+    const AdMob = this._plugin();
+    if (!AdMob || !AD_CONFIG.bannerId || !this.allowed) return;
+    try {
+      // yer önceden ayrılır, oyun alanı banner gelince zıplamaz
+      this.banner.dp = AdMob.getAdaptiveBannerSize ? (await AdMob.getAdaptiveBannerSize()).height || 56 : 56;
+    } catch (_) {
+      this.banner.dp = 56;
+    }
+    try {
+      await AdMob.addListener('bannerAdSizeChanged', (s) => {
+        if (s && s.height > 0) this.banner.dp = s.height;
+      });
+      // yüklenemezse 60 sn sonra yeniden dene (yer ayrılı kalır, düzen oynamaz)
+      await AdMob.addListener('bannerAdFailedToLoad', () => setTimeout(() => this._banner(), 60000));
+    } catch (_) {}
+    this._banner();
+  }
+  async _banner() {
+    const AdMob = this._plugin();
+    try {
+      await AdMob.showBanner({
+        adId: AD_CONFIG.bannerId,
+        adSize: 'ADAPTIVE_BANNER',
+        position: 'BOTTOM_CENTER',
+        margin: 0,
+        isTesting: AD_CONFIG.isTestMode,
+      });
+    } catch (_) {}
   }
 
   /** Uzun ödüllü reklam. Ödül kazanıldıysa true. */
