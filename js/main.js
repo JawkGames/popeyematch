@@ -2,7 +2,7 @@
 // Oyun mantığı board.js'te; her hamle evre listesi döndürür, burada sırayla canlandırılır.
 import { C } from './config.js';
 import { Board, K, isWave } from './board.js';
-import { levelData, COUNT } from './levels.js';
+import { levelData, AREAS } from './levels.js';
 import { View, AREA_LOOK } from './view.js';
 import { TILE, drawIcon, shade } from './tiles.js';
 import { platform } from './platform.js';
@@ -463,7 +463,7 @@ function win(g) {
   const st = sc >= s3 ? 3 : sc >= s2 ? 2 : 1;
   g.result = { stars: st, score: sc, newBest: st > (stars[g.n - 1] || 0) };
   stars[g.n - 1] = max(stars[g.n - 1] || 0, st);
-  unlocked = max(unlocked, min(COUNT, g.n + 1));
+  unlocked = max(unlocked, g.n + 1);
   saveProgress();
   bannerCheck();
   setMood(g, 'wink', 99);
@@ -1081,8 +1081,7 @@ function winPanel(g) {
     adBadge(W / 2 + 64, H / 2 + 96, 0.85);
   }
   if (error > clock) v.text(t.error, W / 2, H / 2 + 140, 26, '#ff9684');
-  if (g.n < COUNT) button(W / 2 - 60, H / 2 + 190, 340, 84, t.next, () => leave(() => startLevel(g.n + 1)), 'green', 40);
-  else v.text(t.soon, W / 2 - 60, H / 2 + 190, 28, '#ffe778', 380);
+  button(W / 2 - 60, H / 2 + 190, 340, 84, t.next, () => leave(() => startLevel(g.n + 1)), 'green', 40);
   button(W / 2 - 60, H / 2 + 280, 260, 62, t.map, () => leave(toMap), 'blue', 30);
   done();
 }
@@ -1169,15 +1168,21 @@ function menu() {
   if (web) v.text('P · O ⛶ · Esc', W / 2, H - 24 - BAN, 18, '#ffe9c4', 520);
 }
 // ---------- harita ----------
-const GAP = 150,
-  MAPH = COUNT * GAP + 560;
+// sonsuz harita: açık bölümün 15 ilerisine kadar (10'un katına yuvarlı) gösterilir, bölgeler 10'ar bölümde döner
+const GAP = 150;
+let MAPN = 60,
+  MAPH = MAPN * GAP + 560;
+function mapSize() {
+  MAPN = max(60, Math.ceil((unlocked + 15) / 10) * 10);
+  MAPH = MAPN * GAP + 560;
+}
 const nodePos = (i) => [W / 2 + sin(i * 0.85) * 190, MAPH - 290 - (i - 1) * GAP];
 function mapRng(seed) {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 function mapTap(x, y) {
-  for (let i = 1; i <= COUNT; i++) {
+  for (let i = 1; i <= MAPN; i++) {
     const [nx, ny] = nodePos(i);
     if (Math.hypot(x - nx, y - (ny - mapY)) < 52 && i <= unlocked) {
       audio.play('click', 0.8);
@@ -1189,6 +1194,7 @@ function mapTap(x, y) {
 function drawMap() {
   const c = v.c;
   if (mapFocus) {
+    mapSize();
     mapY = nodePos(unlocked)[1] - H * 0.55;
     mapFocus = false;
   }
@@ -1197,14 +1203,15 @@ function drawMap() {
     mapVel *= Math.pow(0.04, v.dt);
   }
   mapY = clamp(mapY, 0, MAPH - H + BAN);
-  // bölge şeritleri
-  for (let a = 0; a < 6; a++) {
-    const yb = a === 0 ? MAPH : nodePos(a * 10)[1] - GAP / 2,
-      yt = a === 5 ? 0 : nodePos(a * 10 + 10)[1] - GAP / 2;
+  // bölge şeritleri (her 10 bölüm bir bölge, 6 bölge sırayla döner)
+  const bands = MAPN / 10;
+  for (let b = 0; b < bands; b++) {
+    const yb = b === 0 ? MAPH : nodePos(b * 10)[1] - GAP / 2,
+      yt = b === bands - 1 ? 0 : nodePos(b * 10 + 10)[1] - GAP / 2;
     const top = yt - mapY,
       bot = yb - mapY;
     if (bot < 0 || top > H) continue;
-    const L = AREA_LOOK[a];
+    const L = AREA_LOOK[b % AREAS];
     const g = c.createLinearGradient(0, top, 0, bot);
     g.addColorStop(0, L.sea[1]);
     g.addColorStop(1, L.sea[0]);
@@ -1213,7 +1220,7 @@ function drawMap() {
   }
   // süsler (dalga, ada, kaya, şamandıra)
   const first = max(1, floor((MAPH - 290 - mapY - H) / GAP)),
-    last = min(COUNT, Math.ceil((MAPH - 290 - mapY) / GAP) + 2);
+    last = min(MAPN, Math.ceil((MAPH - 290 - mapY) / GAP) + 2);
   for (let i = first; i <= last; i++) {
     const R = mapRng(i * 31 + 7);
     const [nx, ny] = nodePos(i);
@@ -1243,19 +1250,20 @@ function drawMap() {
   c.strokeStyle = 'rgba(255,246,210,0.85)';
   c.lineWidth = 9;
   c.beginPath();
-  for (let i = max(1, first - 1); i <= min(COUNT, last + 1); i++) {
+  for (let i = max(1, first - 1); i <= min(MAPN, last + 1); i++) {
     const [x, y] = nodePos(i);
     i === max(1, first - 1) ? c.moveTo(x, y - mapY) : c.lineTo(x, y - mapY);
   }
   c.stroke();
   c.setLineDash([]);
   // bölge adları
-  for (let a = 0; a < 6; a++) {
-    const [, y] = nodePos(a * 10 + 1);
+  for (let b = 0; b < bands; b++) {
+    const [, y] = nodePos(b * 10 + 1);
     const sy = y - mapY + 92;
     if (sy < -40 || sy > H + 40) continue;
+    const lap = floor(b / AREAS); // 2. turdan sonra bölge adının yanında tur numarası
     v.spriteRect('panelRibbon',W/2,sy,390,62);
-    v.text(t['a' + a], W / 2, sy + 1, 28, '#fff3c4', 360);
+    v.text(t['a' + (b % AREAS)] + (lap ? ' ' + (lap + 1) : ''), W / 2, sy + 1, 28, '#fff3c4', 360);
   }
   // düğümler
   for (let i = first; i <= last; i++) {
@@ -1271,16 +1279,12 @@ function drawMap() {
     if(st) for(let k=0;k<3;k++) v.fitSprite(k<st?'uiStar':'uiStarEmpty',x+(k-1)*26,y+52-(k===1?6:0),28,28);
     if (cur) v.sprite('pop', x, y - 82 + sin(clock * 3) * 5, 84);
   }
-  if (unlocked >= COUNT && (stars[COUNT - 1] || 0) > 0) {
-    const y = nodePos(COUNT)[1] - mapY - 110;
-    if (y > -40) v.text(t.soon, W / 2, y, 30, '#ffe778');
-  }
   // üst çubuk
   v.box(W / 2, 36, W, 76, '#0b1f36cc', '', 0);
   button(44, 36, 64, 52, '←', () => change('menu'), 'red', 32);
   const total = stars.reduce((a, b) => a + (b || 0), 0);
   v.fitSprite('uiStar',W/2-135,36,36,36);
-  v.text(total+' / '+COUNT*3,W/2-25,37,32,'#ffe14a',180);
+  v.text(String(total),W/2-25,37,32,'#ffe14a',180);
   toolbar(36);
   // günlük hediye (günde bir kez)
   if (giftReady() && !popup) {

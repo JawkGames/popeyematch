@@ -2,7 +2,7 @@
 
 - Dikey (portrait) üçlü eşleştirme mobil oyunu, Phaser 4 (yalnız döngü + yükleyici) üstünde canvas 2D. Mantıksal ekran 720 genişlik, yükseklik cihaz oranına göre 1280-1600 (`main.js` H); tuval cihaz pikseline yakın çözünürlükte (`RS`).
 - Oyun mantığı `js/board.js` (saf modül, node'da da çalışır): eşleşme, özel taşlar (dalga WH/WV, fıçı KEG, ıspanak SPIN), birleşimler, yosun / sandık / zincir, yerçekimi, karıştırma, Yumruk, Ispanak Finali. Her hamle evre listesi döndürür (clear / convert / fall / shuffle); `main.js` bunları sırayla canlandırır.
-- Bölümler `js/levels.js` (veri tabanlı üretici, 60 bölüm, 6 bölge x 10). Hamle / yıldız / kolaylık `js/levelcal.js` (araç üretir). Bölüm üreticisi değişince `node tools/calibrate.mjs` çalıştır (~1,5 dk).
+- Bölümler `js/levels.js` (veri tabanlı üretici, sonsuz: 1-240 ayarlı `POOL`, sonrası son 120 bölüm hamlesi azalarak döner; 6 bölge x 10 sırayla). Hamle / yıldız / kolaylık `js/levelcal.js` (araç üretir). Bölüm üreticisi değişince `node tools/calibrate.mjs` çalıştır (~15 dk, 240 bölüm).
 - Çizim: taşlar, engeller ve özel taşlar saydam atlas sprite’larıyla `js/tiles.js`; bölge arka planları, efektler `js/view.js`; ekranlar ve akış `js/main.js`; diller `js/i18n.js` (16 dil, yeni yazı = anahtar + tüm dillere çeviri).
 - Her değişiklikte `js/config.js` `C.surum` artır. Reklam kimlikleri yalnız `AD_CONFIG`'de (gerçek, test kimliği yok). Alt banner 3. bölüm bitince açılır, hep açık kalır (`C.bannerAfter`); altta yer gereken yeni çizimde `H - ... - BAN` kullan.
 - Güçler (v0.04): tek tablo `main.js` `BOOST` (id = `board.power()` türü, ikon, sınır); yeni güç = tabloya satır + gerekiyorsa `power()` içinde tür. Ödüllü reklam düğmelerinde `adBadge`.

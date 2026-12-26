@@ -1,4 +1,4 @@
-# Popeye Match — notlar (v0.04)
+# Popeye Match — notlar (v0.06)
 
 ## v0.03 görseller
 - 16 saydam nesne/efekt ve 6 tutarlı Popeye pozu; tüm taşlar, engeller, özel taşlar, hedef simgeleri, eşleşme parlaması, kapak ve ikon güncellendi.
@@ -15,7 +15,9 @@
 - Hamle kalmayınca otomatik karıştırma. 5 sn boşta kalınca ipucu (iki taş sallanır). 1. bölümde kaydırma eli.
 
 ## Bölümler (js/levels.js + tools/calibrate.mjs)
-- 60 bölüm, 6 bölge: Güneşli Liman, Mercan Resifi, Gün Batımı Koyu, Fırtınalı Deniz, Buzlu Koy, Hazine Adası (her bölgenin arka planı kodla).
+- Sonsuz (v0.06): 1-240 botla ayarlı (`POOL`), 241+ son 120 bölümün düzeniyle döner; her turda hamle ve yıldız puanı %5 azalır (en az %82). 60'tan sonra özellik olasılığı (+%0,15 / bölüm, en çok +25), zincir sayısı ve toplama hedefi yavaşça artar, hamle katsayısı 1,2'den 1,08'e iner; ilk 60 bölüm aynı.
+- Bölgeler 10'ar bölümde sırayla döner (`areaOf`); 2. turdan sonra harita şeridinde ad + tur numarası. Harita açık bölümün 15 ilerisine kadar uzar (`mapSize`).
+- 6 bölge (sırayla döner): Güneşli Liman, Mercan Resifi, Gün Batımı Koyu, Fırtınalı Deniz, Buzlu Koy, Hazine Adası (her bölgenin arka planı kodla).
 - Özellik açılışı: yosun 6+, sandık 11+, zincir 18+, çift kat yosun 26+, çift sandık 30+.
 - Ayar: açgözlü bot her bölümü 16 kez oynar; botun 3/4 oyunu bitirdiği hamle × 1,6 (ilk 5) … 1,2 (31+) + 2 = bölüm hamlesi (12-45). Bot hedefi aşırı zorlanırsa kolaylık 1-3 (6 → 5 renk, çift katlar kalkar, toplama ×0,75, yosun deseni sadeleşir).
 
