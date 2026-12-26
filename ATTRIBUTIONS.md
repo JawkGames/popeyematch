@@ -2,7 +2,7 @@
 
 ## Görsel ve kod
 
-- v0.02: Popeye'nin 1929 tarihli ilk çizgi roman tasarımından esinlenen 6 yeni karakter pozu ve 16 özgün deniz temalı nesne/efekt, OpenAI ImageGen ile saydam PNG olarak üretildi. Kaynaklar: `assets/src/generated-characters.png`, `assets/src/generated-objects.png`. Oyun atlası bu sayfalardan oluşturulur. Kıyı kasabası (coast.png) ve eski kaynak arşivi JawkGames oyunlarından; tahta, harita ve bölge arka planları kodla çizilir.
+- v0.02: Popeye'nin 1929 tarihli ilk çizgi roman tasarımından esinlenen 6 yeni karakter pozu ve 16 özgün deniz temalı nesne/efekt, OpenAI ImageGen ile saydam PNG olarak üretildi. Kaynaklar: `assets/src/generated-characters.png`, `assets/src/generated-objects.png`. Oyun atlası bu sayfalardan oluşturulur. Kıyı kasabası (coast.png) ve eski kaynak arşivi JawkGames oyunlarından; tahta kodla çizilir; v0.05 ile harita dekorları, arayüz ve bölge fonları özgün görsellerle güncellendi.
 - Reklam, platform, dil listesi ve Android hazırlık araçları JawkGames/popeyevolley'den uyarlandı.
 - Phaser 4, Phaser Studio, MIT. Bkz. lib/LICENSE.md.
 - Lilita One, Juan Montoreano, SIL Open Font License 1.1. Bkz. lib/Lilita-OFL.txt.
@@ -32,3 +32,7 @@ Hepsi Ogg Vorbis (mono). Kaynak: [Wyzowl SFX Kit](https://github.com/wyzowl/sfx-
 | riser.ogg | Ispanak Finali | risers-and-fallers/riser-1s-soft |
 | warn.ogg | Yedek | notifications/notification-attention-soft |
 | tide.ogg | Müzik | JawkGames döngüsü |
+
+## v0.05 — ek görseller
+
+OpenAI ImageGen: 5 adet gerçek alfa kanallı sprite sheet (güçler, UI, harita, paneller, efektler), `assets/src/generated-{power,ui,map,panels,effects}.png`; 6 ayrı 1440×2560 WebP bölge görseli `assets/area-*.webp`. Mevcut Popeye ve eşleşme taşı kaynakları korunur; UI atlasında 4 ayrı düğme derisi vardır.

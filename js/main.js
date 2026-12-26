@@ -28,6 +28,7 @@ const RS = (() => {
 })();
 const { sin, cos, PI, min, max, abs, floor, round } = Math;
 const TAU = PI * 2;
+const AREA_ART = ['sunny','reef','sunset','storm','frozen','treasure'];
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 let mode = 'menu',
@@ -257,6 +258,8 @@ function begin(g, ph) {
         g.dying.push(o);
       }
       v.add('popburst', x, y, 0, 0, 0.26, TS * 0.95);
+      if (sum <= 10) v.add('artburst',x,y,0,-25,.38,{id:'fxSplash',size:TS*.95});
+      if (sum%3===0) v.add('bubble',x,y,10,-55,.55,TS*.19);
       v.burst('spark', x, y, v.low ? 3 : 6, 260, 0.5, v.color(h.color));
     }
     for (const q of ph.cells) {
@@ -266,11 +269,13 @@ function begin(g, ph) {
         y = cy(g, q.at[0]);
       if (q.crate < cell.crate) {
         audio.play('crack', 0.9, 0.9 + Math.random() * 0.2);
-        v.burst('shard', x, y, 10, 320, 0.7, q.crate ? '#8a5527' : '#c98a4c');
+        v.burst('shard', x, y, 6, 320, 0.7, q.crate ? '#8a5527' : '#c98a4c');
+        v.add('artburst',x,y,0,-32,.6,{id:'fxWood',size:TS*1.4});
       }
       if (q.weed < cell.weed) {
         audio.play('leaf', 0.7);
-        v.burst('spark', x, y, 6, 200, 0.6, '#3fbf5f');
+        v.burst('spark', x, y, 4, 200, 0.6, '#3fbf5f');
+        v.add('artburst',x,y,0,-32,.6,{id:'fxLeaf',size:TS*1.15});
       }
       cell.crate = q.crate;
       cell.weed = q.weed;
@@ -278,7 +283,8 @@ function begin(g, ph) {
       if (o && o.chain && !q.chain) {
         o.chain = 0;
         audio.play('chain', 0.8);
-        v.burst('shard', x, y, 8, 260, 0.6, '#b8c0cc');
+        v.burst('shard', x, y, 5, 260, 0.6, '#b8c0cc');
+        v.add('artburst',x,y,0,-32,.6,{id:'fxChain',size:TS*1.3});
       }
     }
     for (const f of ph.fx) fxStart(g, f);
@@ -420,6 +426,7 @@ function fxStart(g, f) {
     v.shake = 0.5;
     navigator.vibrate?.(80);
   } else if (f.type === 'punch') {
+    v.add('artburst',x,y,0,-20,.42,{id:'powerPunch',size:TS*1.7});
     v.burst('star', x, y, 16, 380, 0.6, '#fff3a0');
     v.add('ring', x, y, 0, 0, 0.4, { r0: 8, r1: TS * 1.2, col: '#ffffff' });
     label('POW!', '#ffe14a', 54, y - TS * 0.6, x, 0.9);
@@ -492,19 +499,19 @@ async function extraMoves() {
 // ---------- güçlendirmeler (yan panel; envanterde varsa bedava, yoksa ödüllü reklamla) ----------
 // cell: tahtada bir taşa dokunarak uygulanır (board.power türü = id); max: deneme başına kullanım sınırı
 const BOOST = [
-  { id: 'punch', key: 'punch', icon: 'burst', cell: true, max: 2 },
-  { id: 'row', key: 'bRow', icon: 'wave', cell: true, max: 2 },
-  { id: 'col', key: 'bCol', icon: 'wave', rot: PI / 2, cell: true, max: 2 },
-  { id: 'bomb', key: 'bBomb', icon: 'keg', cell: true, max: 2 },
-  { id: 'color', key: 'bColor', icon: 'can', cell: true, max: 1 },
-  { id: 'shuffle', key: 'bShuffle', icon: 'helm', max: 2 },
-  { id: 'moves', key: 'bMoves', text: '+3', max: 1 },
+  { id: 'punch', key: 'punch', icon: 'powerPunch', cell: true, max: 2 },
+  { id: 'row', key: 'bRow', icon: 'powerRow', cell: true, max: 2 },
+  { id: 'col', key: 'bCol', icon: 'powerCol', cell: true, max: 2 },
+  { id: 'bomb', key: 'bBomb', icon: 'powerBomb', cell: true, max: 2 },
+  { id: 'color', key: 'bColor', icon: 'powerColor', cell: true, max: 1 },
+  { id: 'shuffle', key: 'bShuffle', icon: 'powerShuffle', max: 2 },
+  { id: 'moves', key: 'bMoves', icon: 'powerMoves', max: 1 },
 ];
 const boostOf = (id) => BOOST.find((q) => q.id === id);
 const boostLeft = (g, q) => q.max - (g.used[q.id] || 0);
 const randBoost = () => BOOST[floor(Math.random() * (BOOST.length - 1))].id; // +3 hamle hediye edilmez
 function boostIcon(q, x, y, s) {
-  if (q.icon) v.sprite(q.icon, x, y, s, q.rot || 0);
+  if (q.icon) v.fitSprite(q.icon, x, y, s, s);
   else v.text(q.text, x, y, s * 0.62, '#ffe14a');
 }
 function giveBoost(id, n = 1) {
@@ -778,25 +785,33 @@ function button(x, y, w, h, label, fn, tone = 'blue', size = 30) {
     dark: ['#2a1d14', '#d8b88f', '#0e0805'],
   }[tone] || ['#125482', '#70d6f5', '#06243f'];
   const r = min(30, min(w, h) * 0.36);
-  v.box(x, y + 5, w + 4, h + 4, shadow, '#0e0805', r);
-  v.box(x, y, w, h, fill, border, r);
-  v.box(x, y - h * 0.3, w * 0.8, 3, '#ffffff52');
-  if (label) v.text(label, x, y + 1, size, '#fffcef', w - 18);
+  if (label === '×' || label === '←') v.fitSprite(label === '×' ? 'uiClose' : 'uiBack',x,y,w,h);
+  else {
+    if (!v.buttonSkin('btn_'+tone,x,y,w,h)) {
+      v.box(x,y+5,w+4,h+4,shadow,'#0e0805',r);
+      v.box(x,y,w,h,fill,border,r);
+      v.box(x,y-h*.3,w*.8,3,'#ffffff52');
+    }
+    if (label) v.text(label,x,y+1,size,'#fffcef',w-18);
+  }
   buttons.push({ x, y, w, h: h + 6, fn });
 }
-function toolbar(y) {
-  const x = W - 42;
-  button(x, y, 60, 52, ['♫', '♪', '×'][audio.mode], () => audio.cycle(), 'blue', 30);
-  if (audio.mode === 1) v.box(x, y, 36, 4, '#ff6a5a', '', 2);
-  if (web) {
-    const fx = x - 72;
-    button(fx, y, 60, 52, '', full);
-    for (const i of [-1, 1])
-      for (const j of [-1, 1]) {
-        v.box(fx + i * 12, y + j * 7, 4, 13, 'white', '', 2);
-        v.box(fx + i * 7, y + j * 12, 13, 4, 'white', '', 2);
-      }
+function iconButton(id,x,y,w,h,fn) {
+  v.fitSprite(id,x,y,w,h);
+  buttons.push({x,y,w,h:h+6,fn});
+}
+function soundButton(x,y,w,h) {
+  iconButton(audio.mode===2?'uiMuted':'uiSpeaker',x,y,w,h,()=>audio.cycle());
+  // Music off but effects on: small crossed music-note marker, distinct from mute.
+  if(audio.mode===1) {
+    v.text('♪',x+w*.27,y+h*.28,22,'#fffcef');
+    v.box(x+w*.27,y+h*.28,23,3,'#ff6a5a','',2);
   }
+}
+function toolbar(y) {
+  const x=W-42;
+  soundButton(x,y,60,52);
+  if(web) iconButton('uiFullscreen',x-72,y,60,52,full);
 }
 function modal(w, h, y = H / 2) {
   v.box(W / 2, H / 2, W, H, '#05101cb8', '', 0);
@@ -807,9 +822,8 @@ function modal(w, h, y = H / 2) {
   c.translate(W / 2, y);
   c.scale(s, s);
   c.translate(-W / 2, -y);
-  v.box(W / 2, y + 6, w + 6, h + 6, '#05101c', '', 34);
-  v.box(W / 2, y, w, h, '#16324f', '#ffdb8a', 32, 4);
-  v.box(W / 2, y - h / 2 + 34, w - 30, 48, '#ffffff12', '', 22);
+  v.spriteRect('panelModal',W/2,y,w,h);
+  v.spriteRect('panelRibbon',W/2,y-h/2+(h===680?80:46),w*.85,70);
   return () => c.restore();
 }
 // hedef simgesi
@@ -819,22 +833,21 @@ function goalIcon(g, goal, x, y, s) {
   else if (goal.t === 'weed') c.drawImage(v.weed(1), x - s / 2, y - s / 2, s, s);
   else if (goal.t === 'crate') c.drawImage(v.crate(1), x - s / 2, y - s / 2, s, s);
   else if (goal.t === 'chain') c.drawImage(v.chain(), x - s / 2, y - s / 2, s, s);
-  else v.text('★', x, y, s * 0.8, '#ffd84a');
+  else v.fitSprite('uiStar',x,y,s,s);
 }
 function hud(g) {
   const c = v.c;
   // üst şerit
-  button(44, 36, 62, 52, '', pause, 'blue');
-  for (const x of [37, 51]) v.box(x, 36, 8, 24, 'white', '', 3);
+  iconButton('uiPause',44,36,62,52,pause);
   v.text(t.level.replace('{n}', g.n), W / 2, 36, 32, '#ffe778', 300);
   toolbar(36);
   // panel
-  v.box(W / 2, 150, W - 24, 156, '#0b1f36e6', '#ffd68a', 26);
+  v.spriteRect('panelInfo',W/2,150,W-24,156);
   const pose = clock < g.moodUntil ? g.mood : g.b.moves <= 3 && !g.ended && !g.b.goalsDone() ? 'sad' : 'happy';
   v.sprite(pose, 92, 150 + sin(clock * 2.2) * 3, 138);
   // hamle
   const low = g.b.moves <= 5;
-  v.box(232, 150, 116, 124, low ? '#6b1c16' : '#123d63', low ? '#ff8a6a' : '#8fd8ff', 24);
+  v.spriteRect('panelMoves',232,150,116,124);
   v.text(t.moves, 232, 110, 20, '#cfe9ff', 108);
   v.text(String(g.b.moves), 232, 164, 62 + (low ? sin(clock * 8) * 3 : 0), low ? '#ffb38a' : '#ffffff');
   // hedefler
@@ -845,6 +858,7 @@ function hud(g) {
     const x = gx0 + i * gw;
     const left = g.goals[i];
     const done = goal.t === 'score' ? g.score >= goal.n : left <= 0;
+    v.spriteRect('panelGoal',x,150,gw-6,124);
     goalIcon(g, goal, x, 128, 60);
     if (done) v.text('✔', x, 186, 40, '#8dff7a');
     else v.text(goal.t === 'score' ? String(goal.n) : String(left), x, 186, 34, 'white', gw - 6);
@@ -855,16 +869,16 @@ function hud(g) {
     bx1 = W - 60,
     by = 252,
     shown = g.shownScore;
-  v.box(W / 2, by, bx1 - bx0 + 10, 26, '#0b1f36e6', '#ffd68a', 13);
+  v.spriteRect('panelTrack',W/2,by,bx1-bx0+10,32);
   const f = clamp(shown / s3, 0, 1);
-  if (f > 0) v.box(bx0 + ((bx1 - bx0) * f) / 2, by, (bx1 - bx0) * f, 16, '#ffc43a', '', 8);
+  if (f>0) { c.save(); c.beginPath(); c.rect(bx0,by-13,(bx1-bx0)*f,26); c.clip(); v.spriteRect('panelFill',W/2,by,bx1-bx0,24); c.restore(); }
   for (const [k, s] of [
     [0, s2 * 0.45],
     [1, s2],
     [2, s3],
   ]) {
     const x = bx0 + (bx1 - bx0) * clamp(s / s3, 0, 1) - (k === 2 ? 4 : 0);
-    v.text('★', x, by, 40, shown >= s ? '#ffe14a' : '#5d6f86');
+    v.fitSprite(shown>=s?'uiStar':'uiStarEmpty',x,by,37,37);
   }
   v.text(t.score + ' ' + round(shown), W / 2, by + 1, 20, 'white', 300);
 }
@@ -951,7 +965,8 @@ function adBadge(x, y, s = 1) {
   const w = 104 * s,
     h = 34 * s;
   v.box(x, y, w, h, '#e8322a', '#ffffff', 10 * s, 2);
-  v.text('▶ ' + t.ad, x, y + 1, 18 * s, '#ffffff', w - 8);
+  v.fitSprite('powerAd',x-w*.30,y,32*s,32*s);
+  v.text(t.ad, x+w*.14, y + 1, 18 * s, '#ffffff', w*.64);
 }
 function bottomBar(g) {
   const y = H - 78 - BAN;
@@ -965,7 +980,7 @@ function bottomBar(g) {
     // güç paneli düğmesi: son hamlelerde daha hızlı nabız atar
     const k = 1 + sin(clock * (g.b.moves <= 5 ? 9 : 4)) * 0.05;
     button(W - 134, y, 228 * k, 90 * k, '', () => (g.drawerOpen = !g.drawerOpen), 'gold');
-    v.sprite('can', W - 214, y - 2, 64);
+    v.fitSprite('powerColor', W - 214, y - 2, 64,64);
     v.text(t.powers, W - 116, y - 14, 26, '#fffcef', 130);
     adBadge(W - 116, y + 22, 0.85);
   }
@@ -983,11 +998,10 @@ function drawer(g) {
   const top = TOP - 40,
     bot = H - BOTTOM - BAN + 30;
   const y0 = max(top, (top + bot - ph) / 2);
-  const px = W - pw / 2 + 14 + (1 - e) * (pw + 30);
+  const px = W - pw / 2 - 8 + (1 - e) * (pw + 30);
   v.box(W / 2, H / 2, W, H, `rgba(5,16,28,${(0.55 * e).toFixed(3)})`, '', 0);
   buttons.push({ x: W / 2, y: H / 2, w: W, h: H, fn: () => (g.drawerOpen = false) }); // dışına dokununca kapanır
-  v.box(px, y0 + ph / 2 + 6, pw + 6, ph + 6, '#05101c', '', 30);
-  v.box(px, y0 + ph / 2, pw, ph, '#16324f', '#ffdb8a', 28, 4);
+  v.spriteRect('panelDrawer',px,y0+ph/2,pw,ph);
   v.text(t.powers, px - 24, y0 + 42, 34, '#ffe170', pw - 110);
   button(px + pw / 2 - 44, y0 + 42, 52, 48, '×', () => (g.drawerOpen = false), 'red', 30);
   BOOST.forEach((q, i) => {
@@ -996,7 +1010,7 @@ function drawer(g) {
       off = boostLeft(g, q) <= 0;
     button(px, y, pw - 28, ih - 12, '', () => useBoost(q), off ? 'dark' : have ? 'green' : 'blue');
     boostIcon(q, px - pw / 2 + 56, y, 60);
-    v.text(t[q.key], px - 6, y, 23, off ? '#8a96a3' : '#fffcef', 150);
+    v.text(t[q.key], px - 15, y, 23, off ? '#8a96a3' : '#fffcef', 135);
     if (off) v.text('✔', px + pw / 2 - 58, y, 32, '#8dff7a');
     else if (have) v.text('×' + have, px + pw / 2 - 58, y, 32, '#ffe14a');
     else adBadge(px + pw / 2 - 66, y, 0.82);
@@ -1004,7 +1018,7 @@ function drawer(g) {
 }
 function drawPlay(g) {
   const c = v.c;
-  c.drawImage(v.areaBg(g.L.area), 0, 0, W, H);
+  v.drawArea(g.L.area);
   c.save();
   if (v.shake > 0) c.translate((Math.random() - 0.5) * v.shake * 22, (Math.random() - 0.5) * v.shake * 22);
   drawBoard(g);
@@ -1020,7 +1034,7 @@ function introPanel(g) {
     gw = 170;
   g.L.goals.forEach((goal, i) => {
     const x = W / 2 + (i - (n - 1) / 2) * gw;
-    v.box(x, H / 2 - 70, gw - 16, 150, '#0b1f36', '#ffffff30', 20);
+    v.spriteRect('panelGoal',x,H/2-70,gw-16,150);
     goalIcon(g, goal, x, H / 2 - 96, 84);
     v.text(goal.t === 'score' ? String(goal.n) : String(g.goals[i]), x, H / 2 - 22, 36, 'white', gw - 24);
   });
@@ -1043,14 +1057,14 @@ function winPanel(g) {
       k = clamp((popT - at) / 0.25, 0, 1);
     const x = W / 2 + (i - 1) * 150,
       y = H / 2 - 140 - (i === 1 ? 26 : 0);
-    v.text('★', x, y, 130, '#24384f');
+    v.fitSprite('uiStarEmpty',x,y,124,124);
     if (i < st && k > 0) {
       if (!g['star' + i]) {
         g['star' + i] = 1;
         audio.play('star', 0.9, 1 + i * 0.12);
         v.burst('star', x, y, 12, 300, 0.6, '#ffe14a');
       }
-      v.text('★', x, y, 130 * (1 + (1 - k) * 0.6), '#ffd84a');
+      const size=124*(1+(1-k)*.6); v.fitSprite('uiStar',x,y,size,size);
     }
   }
   v.text(t.score, W / 2, H / 2 - 18, 28, '#cfe9ff');
@@ -1062,7 +1076,8 @@ function winPanel(g) {
     v.text('+1 ' + t[boostOf(g.bonusGot).key], W / 2 - 50, H / 2 + 96, 28, '#ffe14a', 260);
   } else {
     button(W / 2 - 60, H / 2 + 96, 360, 64, '', winBonus, 'gold');
-    v.text('🎁 ' + t.bonus, W / 2 - 110, H / 2 + 95, 24, '#fffcef', 230);
+    v.fitSprite('powerGift',W/2-210,H/2+96,54,54);
+    v.text(t.bonus, W / 2 - 90, H / 2 + 95, 24, '#fffcef', 170);
     adBadge(W / 2 + 64, H / 2 + 96, 0.85);
   }
   if (error > clock) v.text(t.error, W / 2, H / 2 + 140, 26, '#ff9684');
@@ -1102,7 +1117,7 @@ function pausePanel(g) {
   button(W / 2, H / 2 - 20, 380, 70, t.retry, () => startLevel(g.n), 'blue', 30);
   button(W / 2, H / 2 + 70, 380, 70, t.map, toMap, 'blue', 30);
   button(W / 2 - 60, H / 2 + 170, 260, 64, t.language, () => openPopup('lang'), 'dark', 24);
-  button(W / 2 + 150, H / 2 + 170, 80, 64, ['♫', '♪', '×'][audio.mode], () => audio.cycle(), 'blue', 32);
+  soundButton(W/2+150,H/2+170,80,64);
   done();
 }
 function langPanel() {
@@ -1122,7 +1137,8 @@ function langPanel() {
 function giftPanel() {
   const done = modal(560, 580);
   const q = boostOf(giftId);
-  v.text('🎁 ' + t.gift, W / 2, H / 2 - 236, 44, '#ffe170', 500);
+  v.fitSprite('powerGift',W/2-190,H/2-236,54,54);
+  v.text(t.gift, W / 2+18, H / 2 - 236, 40, '#ffe170', 390);
   v.glow(W / 2, H / 2 - 90, 130, 'rgba(255,230,140,0.45)');
   boostIcon(q, W / 2, H / 2 - 90 + sin(clock * 3) * 6, 150);
   v.text(t[q.key], W / 2, H / 2 + 26, 34, 'white', 480);
@@ -1146,7 +1162,8 @@ function menu() {
   button(W / 2, H * 0.47 + 110, 300, 62, '🌐 ' + lang.name, () => openPopup('lang'), 'dark', 26);
   const total = stars.reduce((a, b) => a + (b || 0), 0);
   v.box(110, 36, 170, 52, '#0b1f36cc', '#ffd68a', 20);
-  v.text('★ ' + total, 110, 37, 30, '#ffe14a');
+  v.fitSprite('uiStar',49,36,38,38);
+  v.text(String(total), 115, 37, 30, '#ffe14a');
   toolbar(36);
   v.text('v' + C.surum, 46, H - 24 - BAN, 20, '#ffffffcc');
   if (web) v.text('P · O ⛶ · Esc', W / 2, H - 24 - BAN, 18, '#ffe9c4', 520);
@@ -1215,73 +1232,10 @@ function drawMap() {
     const side = nx < W / 2 ? 1 : -1;
     const dx = W / 2 + side * (200 + R() * 90),
       dy = sy + (R() - 0.5) * 60;
-    const kind = floor(R() * 4);
-    if (kind === 0) {
-      c.fillStyle = '#e8cf8f';
-      c.beginPath();
-      c.ellipse(dx, dy + 10, 62, 24, 0, 0, TAU);
-      c.fill();
-      c.fillStyle = '#c9a866';
-      c.beginPath();
-      c.ellipse(dx, dy + 16, 62, 14, 0, 0, PI);
-      c.fill();
-      c.strokeStyle = '#7a4d22';
-      c.lineWidth = 7;
-      c.beginPath();
-      c.moveTo(dx, dy + 8);
-      c.quadraticCurveTo(dx + 6, dy - 30, dx - 2, dy - 56);
-      c.stroke();
-      c.fillStyle = '#2f9e4a';
-      for (let l = 0; l < 5; l++) {
-        const a = -PI / 2 + (l - 2) * 0.6;
-        c.beginPath();
-        c.ellipse(dx - 2 + cos(a) * 22, dy - 56 + sin(a) * 10 + 8, 26, 8, a, 0, TAU);
-        c.fill();
-      }
-    } else if (kind === 1) {
-      c.fillStyle = '#6d7a86';
-      c.beginPath();
-      c.moveTo(dx - 40, dy + 20);
-      c.lineTo(dx - 14, dy - 22);
-      c.lineTo(dx + 10, dy - 6);
-      c.lineTo(dx + 34, dy + 20);
-      c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.5)';
-      c.fillRect(dx - 44, dy + 18, 84, 4);
-    } else if (kind === 2) {
-      c.fillStyle = '#e8413a';
-      c.beginPath();
-      c.moveTo(dx - 12, dy + 16);
-      c.lineTo(dx, dy - 24);
-      c.lineTo(dx + 12, dy + 16);
-      c.fill();
-      c.fillStyle = '#fff';
-      c.fillRect(dx - 8, dy - 4, 16, 6);
-      c.fillStyle = '#ffd84a';
-      c.beginPath();
-      c.arc(dx, dy - 26, 5, 0, TAU);
-      c.fill();
-    } else {
-      // küçük yelkenli
-      c.fillStyle = '#7a4a22';
-      c.beginPath();
-      c.moveTo(dx - 34, dy + 4);
-      c.lineTo(dx + 34, dy + 4);
-      c.lineTo(dx + 22, dy + 20);
-      c.lineTo(dx - 22, dy + 20);
-      c.fill();
-      c.fillStyle = '#f4efe2';
-      c.beginPath();
-      c.moveTo(dx - 2, dy - 50);
-      c.lineTo(dx - 2, dy);
-      c.lineTo(dx - 30, dy);
-      c.fill();
-      c.beginPath();
-      c.moveTo(dx + 2, dy - 44);
-      c.lineTo(dx + 2, dy);
-      c.lineTo(dx + 26, dy);
-      c.fill();
-    }
+    const decor=['mapIsland','mapRock','mapBuoy','mapBoat','mapGull','mapWave','mapChest'];
+    const kind=floor(R()*decor.length), dims=[128,106,94,120,94,108,92];
+    v.fitSprite(decor[kind],dx,dy,dims[kind],dims[kind],0,.96);
+
   }
   // yol
   c.setLineDash([4, 18]);
@@ -1300,7 +1254,7 @@ function drawMap() {
     const [, y] = nodePos(a * 10 + 1);
     const sy = y - mapY + 92;
     if (sy < -40 || sy > H + 40) continue;
-    v.box(W / 2, sy, 380, 50, '#7a3a12', '#ffd68a', 22);
+    v.spriteRect('panelRibbon',W/2,sy,390,62);
     v.text(t['a' + a], W / 2, sy + 1, 28, '#fff3c4', 360);
   }
   // düğümler
@@ -1311,10 +1265,10 @@ function drawMap() {
       cur = i === unlocked,
       st = stars[i - 1] || 0;
     const r = cur ? 46 + sin(clock * 4) * 3 : 42;
-    v.box(x, y + 6, r * 2, r * 2, '#05101c99', '', r);
-    v.box(x, y, r * 2, r * 2, open ? (cur ? '#0ba678' : '#f2a31d') : '#4b5a6a', open ? '#fff3c4' : '#8796a6', r, 5);
-    v.text(open ? String(i) : '🔒', x, y + 2, open ? 34 : 30, open ? '#ffffff' : '#c9d3dd');
-    if (st) for (let k = 0; k < 3; k++) v.text('★', x + (k - 1) * 26, y + 52 - (k === 1 ? 6 : 0), 30, k < st ? '#ffe14a' : '#33465c');
+    v.box(x,y,r*1.34,r*1.34,open?'#123552':'#233447','',r*.7);
+    v.fitSprite(cur?'mapCurrent':'mapMarker',x,y,r*2.2,r*2.2,0,open?1:.65);
+    if(open) v.text(String(i),x,y+2,34,'#ffffff'); else v.fitSprite('uiLock',x,y,36,36);
+    if(st) for(let k=0;k<3;k++) v.fitSprite(k<st?'uiStar':'uiStarEmpty',x+(k-1)*26,y+52-(k===1?6:0),28,28);
     if (cur) v.sprite('pop', x, y - 82 + sin(clock * 3) * 5, 84);
   }
   if (unlocked >= COUNT && (stars[COUNT - 1] || 0) > 0) {
@@ -1325,14 +1279,15 @@ function drawMap() {
   v.box(W / 2, 36, W, 76, '#0b1f36cc', '', 0);
   button(44, 36, 64, 52, '←', () => change('menu'), 'red', 32);
   const total = stars.reduce((a, b) => a + (b || 0), 0);
-  v.text('★ ' + total + ' / ' + COUNT * 3, W / 2 - 30, 37, 32, '#ffe14a');
+  v.fitSprite('uiStar',W/2-135,36,36,36);
+  v.text(total+' / '+COUNT*3,W/2-25,37,32,'#ffe14a',180);
   toolbar(36);
   // günlük hediye (günde bir kez)
   if (giftReady() && !popup) {
     const k = 1 + sin(clock * 5) * 0.06,
       y = H - 110 - BAN;
     v.glow(W - 86, y, 70, 'rgba(255,220,120,0.4)');
-    button(W - 86, y, 116 * k, 108 * k, '🎁', openGift, 'gold', 58);
+    iconButton('powerGift',W-86,y,116*k,108*k,openGift);
     v.text(t.gift, W - 86, y + 74, 22, '#fff3c4', 160);
   }
 }
@@ -1406,6 +1361,7 @@ class Harbor extends Phaser.Scene {
     this.load.json('frames', 'assets/atlas.json');
     this.load.image('coast', 'assets/coast.webp');
     this.load.image('cover', 'assets/cover.webp');
+    for(const art of AREA_ART) this.load.image('area-'+art,'assets/area-'+art+'.webp');
     this.load.on('progress', (p) => {
       const el = document.getElementById('color');
       if (el) el.style.clipPath = 'inset(0 ' + (100 - p * 100) + '% 0 0)';
@@ -1414,8 +1370,7 @@ class Harbor extends Phaser.Scene {
   create() {
     canvas = this.game.canvas;
     coverImg = this.textures.get('cover').getSourceImage();
-    v = new View(canvas.getContext('2d'), this.textures.get('atlas').getSourceImage(), this.cache.json.get('frames'), this.textures.get('coast').getSourceImage(), W, H, RS);
-    v.areaBg(0);
+    v = new View(canvas.getContext('2d'), this.textures.get('atlas').getSourceImage(), this.cache.json.get('frames'), this.textures.get('coast').getSourceImage(), W, H, RS, AREA_ART.map(k=>this.textures.get('area-'+k).getSourceImage()));
     this.game.events.on('postrender', () => tick(this.game.loop.delta));
     bind();
     ads.init(audio);

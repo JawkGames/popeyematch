@@ -50,3 +50,7 @@
 
 ## Kayıt (localStorage `match.*`)
 - stars (bölüm başına yıldız dizisi), unlocked (açık en yüksek bölüm), tips (görülen ipuçları), inv (güç envanteri), gift (son hediye günü), banner (1 = açık), language, sound.
+
+### v0.05 görsel paketi
+- 5 yeni 3×3 saydam sprite sayfası, dört ayrı düğme derisi ve toplam 71 atlas karesi; 6 ayrı 1440×2560 bölge fonu. Güçler, ödüllü reklam işaretleri, panel, harita düğümleri, yıldızlar, kilitler ve animasyonlar yeni görselleri kullanır.
+- v0.04 güç paneli, bonus, günlük hediye, reklam kimlikleri, 60 bölüm, kayıtlar ve mevcut eşleşme taşları/karakterler korunur. APK/AAB derlenmedi.

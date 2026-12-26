@@ -16,12 +16,13 @@ function rng(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 export class View {
-  constructor(ctx, atlas, frames, coast, W, H, RS) {
+  constructor(ctx, atlas, frames, coast, W, H, RS, areaPictures = []) {
     this.c = ctx;
     this.atlas = atlas;
     this.frames = frames;
     setTileAtlas(atlas, frames);
     this.coast = coast;
+    this.areaPictures = areaPictures;
     this.W = W;
     this.H = H;
     this.RS = RS;
@@ -53,6 +54,39 @@ export class View {
     if (flip) c.scale(-1, 1);
     c.drawImage(this.atlas, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
     c.restore();
+  }
+  // Artwork stays separate from game hitboxes. Fit narrow/vertical icons to both dimensions.
+  fitSprite(id, x, y, w, h = w, angle = 0, alpha = 1) {
+    const f = this.frames[id];
+    if (!f) return;
+    const [,,sw,sh] = f;
+    this.sprite(id, x, y, Math.min(w, h*sw/sh), angle, alpha);
+  }
+  spriteRect(id, x, y, w, h, angle = 0, alpha = 1) {
+    const f = this.frames[id];
+    if (!f || w <= 0 || h <= 0) return;
+    const c = this.c;
+    c.save(); c.globalAlpha *= alpha;
+    c.translate(x,y); if (angle) c.rotate(angle);
+    c.drawImage(this.atlas,...f,-w/2,-h/2,w,h);
+    c.restore();
+  }
+  // Three-part horizontal stretch: artwork end caps keep their aspect ratio.
+  buttonSkin(id,x,y,w,h) {
+    const f=this.frames[id]; if (!f) return false;
+    const [sx,sy,sw,sh]=f, c=this.c, cap=Math.floor(sw*.33);
+    const d=Math.min(w/3,cap*h/sh), left=x-w/2, top=y-h/2;
+    c.drawImage(this.atlas,sx,sy,cap,sh,left,top,d,h);
+    c.drawImage(this.atlas,sx+cap,sy,sw-2*cap,sh,left+d,top,w-2*d,h);
+    c.drawImage(this.atlas,sx+sw-cap,sy,cap,sh,left+w-d,top,d,h);
+    return true;
+  }
+  drawArea(a) {
+    const img=this.areaPictures[a];
+    if (!img) { this.c.drawImage(this.areaBg(a),0,0,this.W,this.H); return; }
+    const scale=Math.max(this.W/img.width,this.H/img.height);
+    const dw=img.width*scale,dh=img.height*scale;
+    this.c.drawImage(img,(this.W-dw)/2,(this.H-dh)/2,dw,dh);
   }
   canInfo() {
     const [x, y, w, h] = this.frames.can;
@@ -293,14 +327,16 @@ export class View {
       const k = Math.max(0, p.life / p.max);
       c.save();
       c.globalAlpha = Math.min(1, k * 1.6);
-      if (p.kind === 'spark' || p.kind === 'confetti' || p.kind === 'shard') {
+      if (p.kind === 'artburst') {
+        this.fitSprite(p.extra.id,p.x,p.y,p.extra.size*(.55+.65*(1-k)),p.extra.size*(.55+.65*(1-k)),p.rot*.06);
+      } else if (p.kind === 'spark' || p.kind === 'confetti' || p.kind === 'shard') {
         p.vy += (p.kind === 'confetti' ? 300 : 900) * dt;
         p.vx *= 0.985;
         c.translate(p.x, p.y);
         c.rotate(p.rot);
         c.fillStyle = p.extra;
         if (p.kind === 'shard') c.fillRect(-7, -3, 14, 6);
-        else if (p.kind === 'confetti') c.fillRect(-6, -3.5, 12, 7);
+        else if (p.kind === 'confetti') this.fitSprite('fxConfetti',0,0,30,30);
         else {
           c.beginPath();
           c.arc(0, 0, 3 + 5 * k, 0, TAU);
@@ -312,35 +348,18 @@ export class View {
         this.sprite('burst', p.x, p.y, p.extra * (0.55 + 0.65 * (1 - k)), p.rot * 0.08);
       } else if (p.kind === 'ring') {
         const r = p.extra.r0 + (p.extra.r1 - p.extra.r0) * (1 - k);
-        c.strokeStyle = p.extra.col;
-        c.lineWidth = 10 * k + 2;
-        c.beginPath();
-        c.arc(p.x, p.y, r, 0, TAU);
-        c.stroke();
+        this.fitSprite('fxRing',p.x,p.y,r*2,r*2);
       } else if (p.kind === 'beam') {
-        const e = p.extra;
-        c.globalCompositeOperation = 'lighter';
-        const w = e.w * (0.4 + k * 0.6);
-        const g = e.v ? c.createLinearGradient(p.x - w, 0, p.x + w, 0) : c.createLinearGradient(0, p.y - w, 0, p.y + w);
-        g.addColorStop(0, 'rgba(80,200,255,0)');
-        g.addColorStop(0.5, 'rgba(220,250,255,0.95)');
-        g.addColorStop(1, 'rgba(80,200,255,0)');
-        c.fillStyle = g;
-        if (e.v) c.fillRect(p.x - w, e.a, w * 2, e.b - e.a);
-        else c.fillRect(e.a, p.y - w, e.b - e.a, w * 2);
+        const e=p.extra,w=e.w*(.4+k*.6)*2,len=e.b-e.a,mid=(e.a+e.b)/2;
+        c.globalCompositeOperation='lighter';
+        if(e.v) this.spriteRect('fxBeam',p.x,mid,len,w,PI/2);
+        else this.spriteRect('fxBeam',mid,p.y,len,w);
       } else if (p.kind === 'bolt') {
-        const e = p.extra;
-        c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = e.col;
-        c.lineWidth = 3 + 4 * k;
-        c.beginPath();
-        c.moveTo(p.x, p.y);
-        const n = 6;
-        for (let i = 1; i <= n; i++) {
-          const t = i / n;
-          c.lineTo(p.x + (e.x - p.x) * t + (i < n ? (random() - 0.5) * 18 : 0), p.y + (e.y - p.y) * t + (i < n ? (random() - 0.5) * 18 : 0));
+        const e=p.extra, dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);
+        if (d>3) {
+          c.globalCompositeOperation='lighter';
+          this.spriteRect('fxLightning',(e.x+p.x)/2,(e.y+p.y)/2,Math.min(54,d*.36),d,Math.atan2(dy,dx)-PI/2);
         }
-        c.stroke();
       } else if (p.kind === 'flash') {
         c.fillStyle = p.extra;
         c.globalAlpha = k * 0.7;
@@ -353,11 +372,7 @@ export class View {
         c.scale(s, s);
         this.text(txt, 0, 0, size, col);
       } else if (p.kind === 'bubble') {
-        c.strokeStyle = 'rgba(255,255,255,0.7)';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(p.x, p.y, p.extra, 0, TAU);
-        c.stroke();
+        this.fitSprite('fxBubble',p.x,p.y,p.extra*2,p.extra*2);
       }
       c.restore();
     }

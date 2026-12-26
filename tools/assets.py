@@ -77,9 +77,36 @@ def logo_image():
     return load('logo.png')
 
 
+# Generated UI/power/map/effect sheets use measured transparent gutters, not guessed crops.
+EXTRA_SHEETS = {
+    'power': (['powerPunch','powerRow','powerCol','powerBomb','powerColor','powerShuffle','powerMoves','powerGift','powerAd'], [0,423,833,1254], [0,407,825,1254]),
+    'ui': (['uiPause','uiSpeaker','uiMuted','uiFullscreen','uiBack','uiClose','uiLock','uiStar','uiStarEmpty'], [0,428,820,1254], [0,420,812,1254]),
+    'map': (['mapIsland','mapRock','mapBuoy','mapBoat','mapGull','mapWave','mapChest','mapMarker','mapCurrent'], [0,514,1000,1536], [0,334,650,1024]),
+    'panels': (['panelModal','panelRibbon','panelInfo','panelDrawer','panelMoves','panelGoal','panelTrack','panelFill','buttonRow'], [0,419,835,1254], [0,413,860,1254]),
+    'effects': (['fxBeam','fxRing','fxLightning','fxWood','fxChain','fxLeaf','fxConfetti','fxBubble','fxSplash'], [0,417,830,1254], [0,427,827,1254]),
+}
+
+def extra_sprites():
+    out = {}
+    for name, (ids, xs, ys) in EXTRA_SHEETS.items():
+        im = load('generated-' + name + '.png')
+        assert im.getchannel('A').histogram()[0] > im.width*im.height*0.35, name + ': transparency missing'
+        cells = split_sheet('generated-' + name + '.png', ids,
+                            [x/im.width for x in xs], [y/im.height for y in ys])
+        for k, cell in cells.items():
+            if k == 'buttonRow':
+                # The last cell intentionally has four adjacent matching button skins.
+                for i, color in enumerate(('green','gold','blue','red')):
+                    button = trim(cell.crop((round(i*cell.width/4),0,round((i+1)*cell.width/4),cell.height)))
+                    out['btn_'+color] = fit(button, 140)
+            else:
+                limit = 420 if k in ('panelModal','panelDrawer','panelInfo') else 320 if name == 'panels' else 240 if name == 'effects' else 192
+                out[k] = fit(cell, limit)
+    return out
+
 def atlas():
-    sprites = {**objects(), **characters(), 'logo':fit(trim(logo_image()),440)}
-    W, pad, x, y, rowh, pos = 1024, 4, 4, 4, 0, {}
+    sprites = {**objects(), **characters(), **extra_sprites(), 'logo':fit(trim(logo_image()),440)}
+    W, pad, x, y, rowh, pos = 2048, 4, 4, 4, 0, {}
     for k in sorted(sprites, key=lambda k: -sprites[k].height):
         t = sprites[k]
         if x+t.width+pad > W:

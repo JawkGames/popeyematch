@@ -67,6 +67,7 @@ const root = new URL('../', import.meta.url);
 const frames = JSON.parse(readFileSync(new URL('assets/atlas.json', root)));
 const img = async (f) => (napi ? await napi.loadImage(readFileSync(new URL(f, root))) : { width: 720, height: 1280 });
 const imgs = { atlas: await img('assets/atlas.webp'), coast: await img('assets/coast.webp'), cover: await img('assets/cover.webp') };
+for(const k of ['sunny','reef','sunset','storm','frozen','treasure']) imgs['area-'+k]=await img('assets/area-'+k+'.webp');
 let tick;
 globalThis.Phaser = {
   CANVAS: 1,

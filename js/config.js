@@ -11,7 +11,7 @@ export const AD_CONFIG = {
   afterRewardQuiet: 45,
 };
 export const C = {
-  surum: '0.04',
+  surum: '0.05',
   fps: 60,
   width: 720,
   minHeight: 1280,
